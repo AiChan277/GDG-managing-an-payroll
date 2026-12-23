@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Layar hanya boleh memanggil Host dan mendengar perubahan. Membuka berkas dilakukan oleh Rust.",
+  "windows": ["main", "staff", "float"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

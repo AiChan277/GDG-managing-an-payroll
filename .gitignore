@@ -1,0 +1,12 @@
+/target
+/.cache
+node_modules
+dist
+apps/desktop/src-tauri/gen
+*.db
+*.db-*
+.env
+# dokumen internal tim, jangan ikut ke repositori publik
+/*.pdf
+# berkas rilis diunggah ke halaman rilis, bukan ke repositori
+/rilis
