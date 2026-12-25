@@ -50,93 +50,142 @@ export function Schedule({ today }: { today: string }) {
   };
 
   return (
-    <Page title="Shift" tools={
+    <Page
+      title="Shift"
+      tools={
         <>
           <Button onClick={() => setHolidays(true)}>Hari libur</Button>
-          <Button onClick={() => setAdding(true)}>Tambah shift</Button>
+          <Button kind="primary" onClick={() => setAdding(true)}>
+            Tambah shift
+          </Button>
         </>
-      }>
-      <div className="filters">
-        <Select label="Unit" value={current} onChange={(e) => setUnit(e.target.value)}>
-          {units.map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </Select>
-        <div className="actions">
-          <Button onClick={() => setDate(addDays(date, -7))}>Minggu sebelumnya</Button>
-          <Button onClick={() => setDate(today)}>Minggu ini</Button>
-          <Button onClick={() => setDate(addDays(date, 7))}>Minggu berikutnya</Button>
-        </div>
-      </div>
-      {!data ? (
-        <Loading error={error} />
-      ) : shifts.length === 0 ? (
-        <p className="empty">Unit ini belum punya shift. Tambahkan shift lebih dulu.</p>
-      ) : (
-        <div className="scroll">
-          <table className="week">
-            <thead>
-              <tr>
-                <th>Pegawai</th>
-                {days.map((d) => (
-                  <th key={d} aria-current={d === today ? "date" : undefined}>
-                    {fmtDay(d)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {staff.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  {days.map((d) => {
-                    const mine = data.assignments.find((a) => a.employee_id === p.id && a.date === d);
-                    if (data.leaves.some((l) => l.employee_id === p.id && l.date === d))
-                      return (
-                        <td key={d}>
-                          <span className="leave">Izin</span>
-                        </td>
-                      );
-                    return (
-                      <td key={d}>
-                        <select
-                          aria-label={`Shift ${p.name} ${fmtDay(d)}`}
-                          className={mine ? "" : "off"}
-                          disabled={busy}
-                          value={mine?.shift_id ?? ""}
-                          onChange={(e) => void save({ employee_id: p.id, date: d, shift_id: e.target.value ? Number(e.target.value) : null })}
-                        >
-                          <option value="">Libur</option>
-                          {shifts.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    );
-                  })}
-                </tr>
+      }
+    >
+      <section className="card card-tight" aria-label="Kontrol unit dan minggu">
+        <div className="row">
+          <div className="filters">
+            <Select label="Unit" value={current} onChange={(e) => setUnit(e.target.value)}>
+              {units.map((u) => (
+                <option key={u}>{u}</option>
               ))}
-              {shifts.map((s) => (
-                <tr key={`n${s.id}`}>
-                  <td className="muted">
-                    {s.name} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}, minimal {s.min_staff}
-                  </td>
+            </Select>
+            {data && (
+              <small style={{ paddingBottom: 8 }}>
+                {fmtDay(data.from)} sampai {fmtDay(data.to)}
+              </small>
+            )}
+          </div>
+          <div className="actions">
+            <Button onClick={() => setDate(addDays(date, -7))}>Minggu sebelumnya</Button>
+            <Button kind={date === today ? "primary" : "plain"} onClick={() => setDate(today)}>
+              Minggu ini
+            </Button>
+            <Button onClick={() => setDate(addDays(date, 7))}>Minggu berikutnya</Button>
+          </div>
+        </div>
+      </section>
+
+      {!data ? (
+        <div className="card">
+          <Loading error={error} />
+        </div>
+      ) : shifts.length === 0 ? (
+        <div className="card">
+          <p className="empty">Unit ini belum punya shift. Tambahkan shift lebih dulu.</p>
+        </div>
+      ) : (
+        <>
+          <section className="card" aria-labelledby="jadwal-shift">
+            <div className="card-head">
+              <div className="card-head-title">
+                <h2 id="jadwal-shift">Jadwal shift mingguan</h2>
+                <small>
+                  Unit {current} · {staff.length} pegawai
+                </small>
+              </div>
+            </div>
+            <div className="scroll">
+              <table className="week">
+                <thead>
+                  <tr>
+                    <th>Pegawai</th>
+                    {days.map((d) => (
+                      <th key={d} aria-current={d === today ? "date" : undefined}>
+                        {fmtDay(d)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {staff.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <strong>{p.name}</strong>
+                      </td>
+                      {days.map((d) => {
+                        const mine = data.assignments.find((a) => a.employee_id === p.id && a.date === d);
+                        if (data.leaves.some((l) => l.employee_id === p.id && l.date === d))
+                          return (
+                            <td key={d}>
+                              <span className="leave">Izin</span>
+                            </td>
+                          );
+                        return (
+                          <td key={d}>
+                            <select
+                              aria-label={`Shift ${p.name} ${fmtDay(d)}`}
+                              className={mine ? "" : "off"}
+                              disabled={busy}
+                              value={mine?.shift_id ?? ""}
+                              onChange={(e) => void save({ employee_id: p.id, date: d, shift_id: e.target.value ? Number(e.target.value) : null })}
+                            >
+                              <option value="">Libur</option>
+                              {shifts.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="kecukupan-staf">
+            <div className="card-head">
+              <div className="card-head-title">
+                <h2 id="kecukupan-staf">Kecukupan staf per shift</h2>
+              </div>
+            </div>
+            {shifts.map((s) => (
+              <div key={s.id} className="staffing-group">
+                <small>
+                  {s.name} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}, minimal {s.min_staff} orang per hari
+                </small>
+                <div className="staffing-grid">
                   {days.map((d) => {
                     const away = new Set(data.leaves.filter((l) => l.date === d).map((l) => l.employee_id));
                     const n = data.assignments.filter((a) => a.date === d && a.shift_id === s.id && !away.has(a.employee_id)).length;
+                    const short = n < s.min_staff;
                     return (
-                      <td key={d} className={n < s.min_staff ? "bad-text" : "muted"}>
-                        {n} orang{n < s.min_staff && ", kurang"}
-                      </td>
+                      <div key={d} className={short ? "staffing-tile short" : "staffing-tile"}>
+                        <small>{fmtDay(d)}</small>
+                        <strong>
+                          {n} orang{short && ", kurang"}
+                        </strong>
+                      </div>
                     );
                   })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </div>
+              </div>
+            ))}
+          </section>
+        </>
       )}
       {ask && (
         <Dialog title="Jadwal ini bermasalah" submit="Tetap simpan" decide busy={busy} onClose={() => setAsk(undefined)} onSubmit={() => void save(ask.change, true)}>

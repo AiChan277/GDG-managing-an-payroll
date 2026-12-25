@@ -23,77 +23,88 @@ export function Attendance({ today }: { today: string }) {
         </Button>
       }
     >
-      <div className="filters">
-        <Field label="Dari" type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
-        <Field label="Sampai" type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
-        <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          <option value="">Semua unit</option>
-          {units.map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </Select>
-        <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Semua status</option>
-          {["hadir", "terlambat", "izin", "belum_hadir", "tidak_hadir"].map((s) => (
-            <option key={s} value={s}>
-              {label(s)}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {!data ? (
-        <Loading error={error} />
-      ) : rows.length === 0 ? (
-        <p className="empty">Tidak ada presensi yang cocok dengan saringan ini.</p>
-      ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Tanggal</th>
-                <th>Pegawai</th>
-                <th>Unit dan shift</th>
-                <th>Status</th>
-                <th className="num">Masuk</th>
-                <th className="num">Pulang</th>
-                <th className="num">Lembur</th>
-                <th>Catatan</th>
-                <th>
-                  <span className="hidden">Tindakan</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((e) => (
-                <tr key={e.employee_id + e.date}>
-                  <td>{fmtDay(e.date)}</td>
-                  <td>{e.name}</td>
-                  <td>
-                    {place(e.unit, e.shift)}
-                  </td>
-                  <td>
-                    <Status value={e.status} />
-                  </td>
-                  <td className="num">{fmtTime(e.clock_in)}</td>
-                  <td className="num">{fmtTime(e.clock_out)}</td>
-                  <td className="num">{e.overtime_minutes > 0 && `${e.overtime_minutes} mnt`}</td>
-                  <td>{e.source === "koreksi" ? `Koreksi: ${e.note}` : e.note}</td>
-                  <td>
-                    <div className="actions" style={{ flexWrap: "nowrap" }}>
-                      <Button kind="quiet" aria-label={`Koreksi presensi ${e.name} ${fmtDay(e.date)}`} onClick={() => setFix(e)}>
-                        Koreksi
-                      </Button>
-                      <Button kind="quiet" aria-label={`Catat lembur ${e.name} ${fmtDay(e.date)}`} onClick={() => setExtra(e)}>
-                        Lembur
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="card card-tight" aria-label="Saringan presensi">
+        <div className="filter-grid">
+          <Field label="Dari" type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+          <Field label="Sampai" type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <option value="">Semua unit</option>
+            {units.map((u) => (
+              <option key={u}>{u}</option>
+            ))}
+          </Select>
+          <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Semua status</option>
+            {["hadir", "terlambat", "izin", "belum_hadir", "tidak_hadir"].map((s) => (
+              <option key={s} value={s}>
+                {label(s)}
+              </option>
+            ))}
+          </Select>
         </div>
-      )}
+      </section>
+
+      <section className="card" aria-labelledby="daftar-presensi">
+        <div className="card-head">
+          <div className="card-head-title">
+            <h2 id="daftar-presensi">Daftar log presensi</h2>
+          </div>
+          {data && <small>Menampilkan {rows.length} catatan</small>}
+        </div>
+        {!data ? (
+          <Loading error={error} />
+        ) : rows.length === 0 ? (
+          <p className="empty">Tidak ada presensi yang cocok dengan saringan ini.</p>
+        ) : (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Pegawai</th>
+                  <th>Unit dan shift</th>
+                  <th>Status</th>
+                  <th className="num">Masuk</th>
+                  <th className="num">Pulang</th>
+                  <th className="num">Lembur</th>
+                  <th>Catatan</th>
+                  <th>
+                    <span className="hidden">Tindakan</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((e) => (
+                  <tr key={e.employee_id + e.date}>
+                    <td className="muted">{fmtDay(e.date)}</td>
+                    <td>
+                      <strong>{e.name}</strong>
+                    </td>
+                    <td className="muted">{place(e.unit, e.shift)}</td>
+                    <td>
+                      <Status value={e.status} />
+                    </td>
+                    <td className="num">{fmtTime(e.clock_in) || "-"}</td>
+                    <td className="num">{fmtTime(e.clock_out) || "-"}</td>
+                    <td className="num">{e.overtime_minutes > 0 ? `${e.overtime_minutes} mnt` : "-"}</td>
+                    <td className="muted">{e.source === "koreksi" ? `Koreksi: ${e.note}` : e.note || "-"}</td>
+                    <td>
+                      <div className="actions" style={{ flexWrap: "nowrap" }}>
+                        <Button kind="quiet" aria-label={`Koreksi presensi ${e.name} ${fmtDay(e.date)}`} onClick={() => setFix(e)}>
+                          Koreksi
+                        </Button>
+                        <Button kind="quiet" aria-label={`Catat lembur ${e.name} ${fmtDay(e.date)}`} onClick={() => setExtra(e)}>
+                          Lembur
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
       {fix && <Fix entry={fix} onClose={() => setFix(undefined)} />}
       {extra && <Overtime entry={extra} onClose={() => setExtra(undefined)} />}
     </Page>

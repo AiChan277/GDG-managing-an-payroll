@@ -27,12 +27,15 @@ export function CompanyDb({ demo, saved }: { demo: boolean; saved: DbConfig | nu
   const [report, setReport] = useState<Report>();
   const kind = (k: string) => setC({ ...c, kind: k as DbConfig["kind"], port: k === "postgres" ? 5432 : 3306 });
   return (
-    <section aria-labelledby="db">
-      <div className="section-head">
-        <h2 id="db">Basis data perusahaan</h2>
+    <section className="card stack" aria-labelledby="db">
+      <div className="card-head" style={{ marginBottom: 0 }}>
+        <div className="card-head-title">
+          <h2 id="db">Basis data perusahaan</h2>
+          <small>Koneksi baca-saja untuk sinkronisasi pegawai dan presensi</small>
+        </div>
       </div>
       {demo ? (
-        <p className="empty">Tersedia setelah aplikasi disiapkan untuk perusahaan, supaya data asli tidak tercampur dengan data contoh.</p>
+        <p className="inset muted">Tersedia setelah aplikasi disiapkan untuk perusahaan, supaya data asli tidak tercampur dengan data contoh.</p>
       ) : (
         <>
           <form

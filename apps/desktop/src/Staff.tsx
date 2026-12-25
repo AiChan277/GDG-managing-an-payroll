@@ -23,7 +23,16 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
   const { data, error } = useData<Home>("me.home");
   const { busy, run } = useAction();
   const [form, setForm] = useState<"leave" | "correction">();
-  if (!data) return <div className="staff"><main><Loading error={error} /></main></div>;
+  if (!data)
+    return (
+      <div className="staff">
+        <main>
+          <div className="card">
+            <Loading error={error} />
+          </div>
+        </main>
+      </div>
+    );
   const a = data.attendance;
   const days = Array.from({ length: 7 }, (_, i) => addDays(data.today, i));
   const me = state.session!;
@@ -31,11 +40,11 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
     <div className="staff">
       <main>
         <header className="page-head">
-          <div>
+          <div className="page-head-title">
             <h1>{me.name}</h1>
-            <p className="muted">
+            <small>
               {me.unit}, {DOMAIN[me.domain].toLowerCase()}
-            </p>
+            </small>
           </div>
           <Button
             kind="quiet"
@@ -49,103 +58,121 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
             Keluar
           </Button>
         </header>
-        <div className="today">
-          <div>
-            <p>{fmtLongDay(data.today)}</p>
-            <p className="muted">
-              {data.shift ? `Shift ${data.shift.name.toLowerCase()} ${data.shift.start.slice(0, 5)}–${data.shift.end.slice(0, 5)}` : "Tidak ada shift hari ini"}
-              {a?.clock_in && `. Masuk ${fmtTime(a.clock_in)}`}
-              {a?.clock_out && `, pulang ${fmtTime(a.clock_out)}`}
-              {a?.status === "terlambat" && " (terlambat)"}
-            </p>
-          </div>
-          {!a?.clock_out && (
-            <Button kind="primary" disabled={busy} onClick={() => void run(() => call<string>("me.clock"), (v) => `Presensi ${v} tercatat.`)}>
-              {a?.clock_in ? "Presensi pulang" : "Presensi masuk"}
-            </Button>
-          )}
-        </div>
-        {data.offers.map((o) => (
-          <Offer key={o.offer.id} {...o} />
-        ))}
-        {me.domain === "atasan" && <Team />}
-        {me.domain !== "kantor" && (
-          <section aria-labelledby="jadwal">
-            <div className="section-head">
-              <h2 id="jadwal">Jadwal 7 hari</h2>
+
+        <div className="page-body">
+          <div className="card today">
+            <div>
+              <p>{fmtLongDay(data.today)}</p>
+              <p className="muted">
+                {data.shift ? `Shift ${data.shift.name.toLowerCase()} ${data.shift.start.slice(0, 5)}–${data.shift.end.slice(0, 5)}` : "Tidak ada shift hari ini"}
+                {a?.clock_in && `. Masuk ${fmtTime(a.clock_in)}`}
+                {a?.clock_out && `, pulang ${fmtTime(a.clock_out)}`}
+                {a?.status === "terlambat" && " (terlambat)"}
+              </p>
             </div>
-            <ul className="chips">
-              {days.map((d) => {
-                const s = data.week.find((w) => w.date === d)?.shift;
-                const off = data.leaves.some((l) => l.status === "disetujui" && l.start <= d && l.end >= d);
-                return (
-                  <li key={d} className={d === data.today ? "now" : ""}>
-                    <strong>{fmtDay(d)}</strong>
-                    {off ? "Izin" : s ? s.name : "Libur"}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-        <section aria-labelledby="tugas">
-          <div className="section-head">
-            <h2 id="tugas">Tugas saya</h2>
-            <small>{num(data.tasks.reduce((n, t) => n + t.hours, 0))} jam tersisa</small>
+            {!a?.clock_out && (
+              <Button kind="primary" disabled={busy} onClick={() => void run(() => call<string>("me.clock"), (v) => `Presensi ${v} tercatat.`)}>
+                {a?.clock_in ? "Presensi pulang" : "Presensi masuk"}
+              </Button>
+            )}
           </div>
-          {data.tasks.length === 0 ? <p className="empty">Tidak ada tugas aktif.</p> : <ul className="list">{data.tasks.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
-        </section>
-        <section aria-labelledby="izin">
-          <div className="section-head">
-            <h2 id="izin">Izin dan koreksi</h2>
-            <small>Sisa cuti {data.leave_left} hari</small>
-          </div>
-          <div className="actions">
-            <Button onClick={() => setForm("leave")}>Ajukan izin atau cuti</Button>
-            <Button onClick={() => setForm("correction")}>Koreksi presensi</Button>
-          </div>
-          {data.leaves.length > 0 && (
-            <ul className="list" style={{ marginTop: 12 }}>
-              {data.leaves.slice(0, 5).map((l) => (
-                <li key={l.id}>
-                  <div className="row">
-                    <span>
-                      {l.kind[0].toUpperCase() + l.kind.slice(1)}, {fmtDay(l.start)}
-                      {l.end !== l.start && ` sampai ${fmtDay(l.end)}`}
-                    </span>
-                    <Status value={l.status} />
-                  </div>
-                  {l.decision_note && <small>{l.decision_note}</small>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section aria-labelledby="kpi">
-          <div className="section-head">
-            <h2 id="kpi">KPI bulan lalu</h2>
-          </div>
-          {data.kpi ? (
-            <dl className="figures">
-              {(
-                [
-                  ["Nilai", num(data.kpi.score)],
-                  ["Kehadiran", `${num(data.kpi.attendance * 100)}%`],
-                  ["Tepat waktu", `${num(data.kpi.punctuality * 100)}%`],
-                  ["Tugas tepat waktu", `${num(data.kpi.tasks * 100)}%`],
-                ] as const
-              ).map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
+
+          {data.offers.map((o) => (
+            <Offer key={o.offer.id} {...o} />
+          ))}
+
+          {me.domain === "atasan" && <Team />}
+
+          {me.domain !== "kantor" && (
+            <section className="card" aria-labelledby="jadwal">
+              <div className="card-head">
+                <div className="card-head-title">
+                  <h2 id="jadwal">Jadwal 7 hari</h2>
                 </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="empty">Datanya belum cukup. KPI dihitung setelah 10 hari kerja dan 5 tugas.</p>
+              </div>
+              <ul className="chips">
+                {days.map((d) => {
+                  const s = data.week.find((w) => w.date === d)?.shift;
+                  const off = data.leaves.some((l) => l.status === "disetujui" && l.start <= d && l.end >= d);
+                  return (
+                    <li key={d} className={d === data.today ? "now" : ""}>
+                      <strong>{fmtDay(d)}</strong>
+                      {off ? "Izin" : s ? s.name : "Libur"}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
-        </section>
-        <Slips />
+
+          <section className="card" aria-labelledby="tugas">
+            <div className="card-head">
+              <div className="card-head-title">
+                <h2 id="tugas">Tugas saya</h2>
+              </div>
+              <small>{num(data.tasks.reduce((n, t) => n + t.hours, 0))} jam tersisa</small>
+            </div>
+            {data.tasks.length === 0 ? <p className="empty">Tidak ada tugas aktif.</p> : <ul className="list">{data.tasks.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
+          </section>
+
+          <section className="card" aria-labelledby="izin">
+            <div className="card-head">
+              <div className="card-head-title">
+                <h2 id="izin">Izin dan koreksi</h2>
+              </div>
+              <small>Sisa cuti {data.leave_left} hari</small>
+            </div>
+            <div className="actions">
+              <Button onClick={() => setForm("leave")}>Ajukan izin atau cuti</Button>
+              <Button onClick={() => setForm("correction")}>Koreksi presensi</Button>
+            </div>
+            {data.leaves.length > 0 && (
+              <ul className="list" style={{ marginTop: 14 }}>
+                {data.leaves.slice(0, 5).map((l) => (
+                  <li key={l.id}>
+                    <div className="row">
+                      <span>
+                        {l.kind[0].toUpperCase() + l.kind.slice(1)}, {fmtDay(l.start)}
+                        {l.end !== l.start && ` sampai ${fmtDay(l.end)}`}
+                      </span>
+                      <Status value={l.status} />
+                    </div>
+                    {l.decision_note && <small>{l.decision_note}</small>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby="kpi">
+            <div className="card-head">
+              <div className="card-head-title">
+                <h2 id="kpi">KPI bulan lalu</h2>
+              </div>
+            </div>
+            {data.kpi ? (
+              <dl className="figures">
+                {(
+                  [
+                    ["Nilai", num(data.kpi.score)],
+                    ["Kehadiran", `${num(data.kpi.attendance * 100)}%`],
+                    ["Tepat waktu", `${num(data.kpi.punctuality * 100)}%`],
+                    ["Tugas tepat waktu", `${num(data.kpi.tasks * 100)}%`],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="empty">Datanya belum cukup. KPI dihitung setelah 10 hari kerja dan 5 tugas.</p>
+            )}
+          </section>
+
+          <Slips />
+        </div>
       </main>
       {form === "leave" && <LeaveForm today={data.today} onClose={() => setForm(undefined)} />}
       {form === "correction" && <CorrectionForm today={data.today} onClose={() => setForm(undefined)} />}
@@ -160,14 +187,14 @@ function Offer({ offer, task }: { offer: Transfer; task: Task }) {
   const [reason, setReason] = useState("");
   const answer = (accept: boolean) => run(() => call("me.answer_offer", { id: offer.id, accept, reason }), accept ? "Tugas diterima." : "Penolakan dikirim ke admin.");
   return (
-    <article className="decision" style={{ marginBottom: 24 }}>
+    <article className="decision">
       <h2>Tugas alihan: {task.title}</h2>
       <p>
         Dari {name(offer.from_id)}. Perkiraan {num(task.hours)} jam, kerumitan {task.complexity} dari 5, tenggat {fmtMoment(task.due)}.
       </p>
       {task.description && !offer.handover && <p>{task.description}</p>}
       {offer.handover && (
-        <p>
+        <p className="inset-white">
           <strong>Serah terima.</strong> {offer.handover}
         </p>
       )}
@@ -201,7 +228,7 @@ function TaskRow({ task }: { task: Task }) {
         <h3>{task.title}</h3>
         <span className={new Date(task.due) < new Date() ? "bad-text" : "muted"}>{fmtMoment(task.due)}</span>
       </div>
-      {task.progress && <p>{task.progress}</p>}
+      {task.progress && <p className="muted">{task.progress}</p>}
       <div className="actions">
         <Button kind="quiet" aria-label={`Selesaikan ${task.title}`} disabled={busy} onClick={() => void run(() => call("me.task_complete", { id: task.id }), "Tugas ditandai selesai.")}>
           Tandai selesai
@@ -222,9 +249,11 @@ function TaskRow({ task }: { task: Task }) {
 function Team() {
   const { data, error } = useData<{ id: string; name: string; position: string; status: string; hours: number; capacity: number; tasks: number; overtime_minutes: number }[]>("team.overview");
   return (
-    <section aria-labelledby="tim">
-      <div className="section-head">
-        <h2 id="tim">Tim saya hari ini</h2>
+    <section className="card" aria-labelledby="tim">
+      <div className="card-head">
+        <div className="card-head-title">
+          <h2 id="tim">Tim saya hari ini</h2>
+        </div>
       </div>
       {!data ? (
         <Loading error={error} />
@@ -242,7 +271,9 @@ function Team() {
             <tbody>
               {data.map((m) => (
                 <tr key={m.id}>
-                  <td>{m.name}</td>
+                  <td>
+                    <strong>{m.name}</strong>
+                  </td>
                   <td>
                     <Status value={m.status} />
                   </td>
@@ -267,9 +298,11 @@ function Slips() {
   const why = useData<string[]>("me.payslip_explain", { period: open ?? data?.[0]?.period ?? "0000-00" });
   const current = data?.find((d) => d.period === open);
   return (
-    <section aria-labelledby="slip">
-      <div className="section-head">
-        <h2 id="slip">Slip gaji</h2>
+    <section className="card" aria-labelledby="slip">
+      <div className="card-head">
+        <div className="card-head-title">
+          <h2 id="slip">Slip gaji</h2>
+        </div>
       </div>
       {!data ? (
         <Loading error={error} />

@@ -61,8 +61,8 @@ const LABELS: Record<string, string> = {
 };
 export const label = (s: string) => LABELS[s] ?? s;
 
-const WAITING = new Set(["menunggu", "menunggu_persetujuan", "menunggu_staf", "perlu_admin"]);
-const BAD = new Set(["gagal", "tidak_hadir", "ditolak", "kedaluwarsa", "usang"]);
+const WAITING = new Set(["menunggu", "menunggu_persetujuan", "menunggu_staf", "perlu_admin", "belum_hadir", "draf"]);
+const BAD = new Set(["gagal", "terlambat", "tidak_hadir", "ditolak", "kedaluwarsa", "usang"]);
 export const tone = (s: string) => (WAITING.has(s) ? "wait" : BAD.has(s) ? "bad" : s === "berjalan" ? "agent" : "plain");
 
 export const REJECTION: Record<string, string> = {
