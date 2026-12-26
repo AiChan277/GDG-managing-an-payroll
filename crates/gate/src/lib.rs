@@ -57,6 +57,7 @@ impl<A> Approved<A> {
 pub struct Decider {
     pub user_id: String,
     pub is_admin: bool,
+    pub is_lead: bool,
     pub pin_verified: bool,
 }
 
@@ -64,7 +65,7 @@ pub struct Decider {
 pub enum GateError {
     #[error("Persetujuan tidak ditemukan.")]
     NotFound,
-    #[error("Hanya admin yang boleh memutuskan usulan ini.")]
+    #[error("Hanya admin atau atasan yang boleh memutuskan usulan ini.")]
     NotAllowed,
     #[error("Aksi ini membutuhkan PIN admin.")]
     PinRequired,
@@ -216,12 +217,12 @@ impl Gate {
         Ok(id)
     }
 
-    /// Admin menyetujui. `edited` berisi argumen yang diubah admin beserta versi data barunya.
+    /// Admin atau atasan menyetujui. `edited` berisi argumen yang diubah beserta versi data barunya.
     pub async fn approve<A: Action>(&self, id: i64, by: &Decider, edited: Option<(&A, &str)>, now: DateTime<Utc>) -> Result<()> {
-        if !by.is_admin {
+        if !by.is_admin && !by.is_lead {
             return Err(GateError::NotAllowed);
         }
-        if A::NEEDS_PIN && !by.pin_verified {
+        if A::NEEDS_PIN && (!by.is_admin || !by.pin_verified) {
             return Err(GateError::PinRequired);
         }
         let current = self.get(id).await?;
@@ -239,7 +240,7 @@ impl Gate {
         .bind(edited.map(|(_, version)| version))
         .bind(&by.user_id)
         .bind(now)
-        .bind(edited.map(|_| "diubah admin sebelum disetujui"))
+        .bind(edited.map(|_| if by.is_admin { "diubah admin sebelum disetujui" } else { "diubah atasan sebelum disetujui" }))
         .bind(id)
         .bind(now)
         .execute(&mut *tx)
@@ -256,7 +257,7 @@ impl Gate {
     }
 
     pub async fn reject(&self, id: i64, by: &Decider, reason: &str, now: DateTime<Utc>) -> Result<()> {
-        if !by.is_admin {
+        if !by.is_admin && !by.is_lead {
             return Err(GateError::NotAllowed);
         }
         if reason.trim().is_empty() {

@@ -6,7 +6,7 @@ use agent::{
     tools::{self, Outcome},
     Ctx,
 };
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
+use chrono::{Duration, NaiveDate};
 use domain::score::Weights;
 use gate::{actions::*, Action, Approved, Decider, GateError, Proposal};
 use provider::{Model, ModelConfig, Msg};
@@ -46,7 +46,7 @@ impl Host {
                     "metrics": HEADLINE.iter().map(|m| json!({"metric": m, "value": m.value(&current), "previous": m.value(&previous)})).collect::<Vec<_>>(),
                     "attendance": {"hadir": count("hadir"), "terlambat": count("terlambat"), "izin": count("izin"), "belum_hadir": count("belum_hadir")},
                     "entries": entries,
-                    "advice": recommend::today(&ctx).await?,
+                    "advice": recommend::today_for_admin(&ctx).await?,
                     "waiting": w.gate.list(true, 100).await?.len() + leave::list(db, None).await?.iter().filter(|l| l.status == "menunggu").count(),
                     "updated": now,
                     "model": ctx.model_label,
@@ -72,39 +72,6 @@ impl Host {
                 self.settle(w, id, attendance::correct(db, ok, now.date_naive()).await).await?;
                 Ok(Value::Null)
             }
-            "leave.list" => {
-                let ctx = self.ctx(w, &me.employee_id).await?;
-                let mut out = Vec::new();
-                for l in leave::list(db, None).await? {
-                    let impact = if l.status == "menunggu" { Some(leave_flow::impact(&ctx, &l).await?) } else { None };
-                    out.push(json!({"leave": l, "impact": impact}));
-                }
-                Ok(json!(out))
-            }
-            "leave.impact" => {
-                let ctx = self.ctx(w, &me.employee_id).await?;
-                Ok(json!(leave_flow::impact(&ctx, &leave::get(db, arg::<ById>(params)?.id).await?).await?))
-            }
-            "leave.decide" => {
-                #[derive(Deserialize)]
-                struct P {
-                    id: i64,
-                    approve: bool,
-                    #[serde(default)]
-                    note: String,
-                }
-                let p: P = arg(params)?;
-                let l = leave::decide(db, p.id, p.approve, &me.employee_id, &p.note, now.to_utc()).await?;
-                let word = if p.approve { "izin_disetujui" } else { "izin_ditolak" };
-                self.record(w, &me.employee_id, word, &format!("izin:{}", l.id), &p.note).await?;
-                if p.approve {
-                    let ctx = self.ctx(w, &me.employee_id).await?;
-                    self.follow_up(ctx.model.is_some(), async move { leave_flow::start(&ctx, &l).await.map(|_| ()) }).await?;
-                }
-                Ok(Value::Null)
-            }
-            "approval.list" => Ok(json!({"waiting": w.gate.list(true, 100).await?, "recent": w.gate.list(false, 40).await?})),
-            "approval.decide" => self.decide(w, me, arg(params)?).await,
             "agent.ask" => {
                 #[derive(Deserialize)]
                 struct P {
@@ -209,66 +176,6 @@ impl Host {
                 let n = self.settle(w, id, payroll::lock(db, ok, &me.employee_id, today, now.to_utc()).await).await?;
                 Ok(json!(n))
             }
-            "schedule.week" => {
-                #[derive(Deserialize)]
-                struct P {
-                    date: NaiveDate,
-                }
-                let (from, to) = schedule::week_of(arg::<P>(params)?.date);
-                let mut days_off = Vec::new();
-                for e in people::all(db).await? {
-                    for d in leave::days_off(db, &e.id, from, to).await? {
-                        days_off.push(json!({"employee_id": e.id, "date": d}));
-                    }
-                }
-                Ok(
-                    json!({"from": from, "to": to, "shifts": schedule::shifts(db).await?, "assignments": schedule::between(db, from, to).await?, "leaves": days_off}),
-                )
-            }
-            "schedule.check" => Ok(json!(schedule::check(db, &arg(params)?).await?)),
-            "schedule.change" => {
-                #[derive(Deserialize)]
-                struct P {
-                    change: ChangeShift,
-                    #[serde(default)]
-                    confirm: bool,
-                }
-                let p: P = arg(params)?;
-                let conflicts = schedule::check(db, &p.change).await?;
-                if !conflicts.is_empty() && !p.confirm {
-                    return Ok(json!({"saved": false, "conflicts": conflicts}));
-                }
-                let ctx = self.ctx(w, &me.employee_id).await?;
-                let id = waiting(tools::propose_shift(&ctx, None, &p.change, "Diubah langsung oleh admin.").await?)?;
-                let by = self.decider(w, me, None).await?;
-                let ok = self.direct::<ChangeShift>(w, &by, id, &schedule::version(db, &p.change).await?).await?;
-                self.settle(w, id, schedule::apply(db, ok).await).await?;
-                Ok(json!({"saved": true, "conflicts": conflicts}))
-            }
-            "shift.create" => {
-                #[derive(Deserialize)]
-                struct P {
-                    name: String,
-                    unit: String,
-                    start: NaiveTime,
-                    end: NaiveTime,
-                    min_staff: i64,
-                }
-                let p: P = arg(params)?;
-                if p.name.trim().is_empty() || p.unit.trim().is_empty() || p.start == p.end || !(0..=500).contains(&p.min_staff) {
-                    return invalid("Lengkapi nama, unit, jam, dan jumlah minimum orang.");
-                }
-                sqlx::query("INSERT INTO shift (name, unit, start, end, min_staff) VALUES (?,?,?,?,?)")
-                    .bind(p.name.trim())
-                    .bind(p.unit.trim())
-                    .bind(p.start)
-                    .bind(p.end)
-                    .bind(p.min_staff)
-                    .execute(db)
-                    .await
-                    .map_err(store::StoreError::from)?;
-                Ok(Value::Null)
-            }
             "holiday.list" => Ok(json!(schedule::holidays(db).await?)),
             "holiday.save" | "holiday.delete" => {
                 #[derive(Deserialize)]
@@ -315,66 +222,6 @@ impl Host {
                     &format!("{} menit pada {}", p.minutes, p.date),
                 )
                 .await?;
-                Ok(Value::Null)
-            }
-            "task.list" => Ok(
-                json!({"tasks": tasks::active(db, None).await?, "loads": tasks::loads(db).await?, "transfers": tasks::transfers(db, None, false).await?}),
-            ),
-            "task.create" => {
-                #[derive(Deserialize)]
-                struct P {
-                    title: String,
-                    #[serde(default)]
-                    description: String,
-                    owner_id: String,
-                    hours: f64,
-                    complexity: i64,
-                    required_skill: Option<String>,
-                    due: DateTime<Utc>,
-                }
-                let p: P = arg(params)?;
-                let new = tasks::NewTask {
-                    title: &p.title,
-                    description: &p.description,
-                    owner_id: &p.owner_id,
-                    hours: p.hours,
-                    complexity: p.complexity,
-                    required_skill: p.required_skill.as_deref(),
-                    support_skills: &[],
-                    due: p.due,
-                };
-                Ok(json!(tasks::create(db, &new).await?))
-            }
-            "task.candidates" => {
-                let t = tasks::get(db, arg::<ById>(params)?.id).await?;
-                Ok(json!(tasks::candidates(db, &t, None, now).await?))
-            }
-            "task.offer" => {
-                #[derive(Deserialize)]
-                struct P {
-                    task_id: i64,
-                    to: String,
-                    #[serde(default)]
-                    handover: String,
-                    run_id: Option<i64>,
-                }
-                let p: P = arg(params)?;
-                let task = tasks::get(db, p.task_id).await?;
-                let handover = if p.handover.trim().is_empty() { task.progress.clone() } else { p.handover };
-                let action = AssignTask { task_id: task.id, from: task.owner_id.clone(), to: p.to, score: None, handover };
-                let ctx = self.ctx(w, &me.employee_id).await?;
-                let id = waiting(tools::propose_assignment(&ctx, p.run_id, &action, &task, tools::MANUAL, json!([])).await?)?;
-                let by = self.decider(w, me, None).await?;
-                let ok = self.direct::<AssignTask>(w, &by, id, &tasks::version(db, &action).await?).await?;
-                match p.run_id {
-                    Some(run) => {
-                        leave_flow::resolve_manually(&ctx, run, task.id).await?;
-                        leave_flow::on_assignment(&ctx, run, ok).await?;
-                    }
-                    None => {
-                        self.settle(w, id, tasks::offer(db, ok, None, None, now.to_utc()).await).await?;
-                    }
-                }
                 Ok(Value::Null)
             }
             "mail.list" => Ok(json!(outbox::list(db, 60).await?)),
@@ -564,7 +411,7 @@ impl Host {
         Ok(())
     }
 
-    async fn decide(self: &Arc<Self>, w: &Workspace, me: &Session, d: Decision) -> Result<Value> {
+    pub(crate) async fn decide(self: &Arc<Self>, w: &Workspace, me: &Session, d: Decision) -> Result<Value> {
         let a = w.gate.get(d.id).await?;
         let by = self.decider(w, me, d.pin.as_deref()).await?;
         let now = self.now().to_utc();
@@ -687,7 +534,7 @@ fn parse<A: Action>(args: &Value, edited: Option<Value>) -> Result<(A, Option<A>
     Ok((serde_json::from_value(args.clone())?, edited.map(serde_json::from_value).transpose()?))
 }
 
-fn waiting(o: Outcome) -> Result<i64> {
+pub(crate) fn waiting(o: Outcome) -> Result<i64> {
     match o {
         Outcome::Waiting { approval_id, .. } => Ok(approval_id),
         Outcome::Refused(why) => invalid(why),
@@ -704,13 +551,13 @@ async fn accounts(w: &Workspace) -> Result<Vec<Value>> {
 }
 
 #[derive(Deserialize)]
-struct Decision {
-    id: i64,
-    approve: bool,
+pub(crate) struct Decision {
+    pub id: i64,
+    pub approve: bool,
     #[serde(default)]
-    reason: String,
-    pin: Option<String>,
-    edited: Option<Value>,
+    pub reason: String,
+    pub pin: Option<String>,
+    pub edited: Option<Value>,
 }
 
 #[derive(Deserialize)]

@@ -7,6 +7,7 @@ mod access;
 mod admin;
 mod company_db;
 mod export;
+mod lead;
 mod mailer;
 mod payslip_pdf;
 pub mod secrets;
@@ -224,7 +225,7 @@ impl Host {
                 return invalid("PIN salah.");
             }
         }
-        Ok(Decider { user_id: me.employee_id.clone(), is_admin: me.is_admin(), pin_verified })
+        Ok(Decider { user_id: me.employee_id.clone(), is_admin: me.is_admin(), is_lead: me.domain == "atasan", pin_verified })
     }
 
     async fn sign_in(&self, window: &str, username: &str, password: &str) -> Result<Session> {
@@ -255,10 +256,10 @@ impl Host {
             return Err(HostError::Forbidden);
         }
         let w = self.ws().await?;
-        let out = if need == Need::Admin {
-            self.admin(&w, &session, method, &params).await?
-        } else {
-            self.staff(&w, &session, window, method, &params).await?
+        let out = match need {
+            Need::Admin => self.admin(&w, &session, method, &params).await?,
+            Need::Lead if method != "team.overview" => self.lead(&w, &session, method, &params).await?,
+            _ => self.staff(&w, &session, window, method, &params).await?,
         };
         if access::writes(method) {
             self.notify();

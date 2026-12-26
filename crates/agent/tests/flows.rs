@@ -14,7 +14,7 @@ async fn setup(model: Option<Model>) -> Ctx {
 }
 
 fn admin() -> Decider {
-    Decider { user_id: "P-001".into(), is_admin: true, pin_verified: true }
+    Decider { user_id: "P-001".into(), is_admin: true, is_lead: false, pin_verified: true }
 }
 
 async fn sick_leave(c: &Ctx) -> leave::Leave {

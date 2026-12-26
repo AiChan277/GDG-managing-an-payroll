@@ -55,12 +55,12 @@ impl Rig {
     }
 
     async fn first_waiting(&self) -> Value {
-        self.ok("main", "approval.list", json!({})).await["waiting"][0].clone()
+        self.ok("joko", "approval.list", json!({})).await["waiting"][0].clone()
     }
 
     async fn start_leave(&self) {
         let id = self.ok("main", "demo.simulate_leave", json!({})).await;
-        self.ok("main", "leave.decide", json!({"id": id, "approve": true})).await;
+        self.ok("joko", "leave.decide", json!({"id": id, "approve": true})).await;
     }
 }
 
@@ -74,6 +74,10 @@ async fn every_method_enforces_its_role() {
         assert!(matches!(signed_out, Err(HostError::SignedOut)), "{method}");
         if matches!(need, Need::Admin | Need::Lead) {
             assert!(matches!(staff, Err(HostError::Forbidden)), "{method}");
+        }
+        if *need == Need::Lead {
+            let admin = r.host.call("main", method, json!({})).await;
+            assert!(matches!(admin, Err(HostError::Forbidden)), "{method} harus ditolak untuk admin");
         }
     }
     assert!(r.err("main", "db.drop", json!({})).await.contains("tidak dikenal"));
@@ -96,7 +100,7 @@ async fn full_leave_flow() {
     r.start_leave().await;
     let a = r.first_waiting().await;
     assert_eq!((a["tool"].as_str(), a["args"]["to"].as_str()), (Some("assign_task"), Some("P-007")));
-    r.ok("main", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+    r.ok("joko", "approval.decide", json!({"id": a["id"], "approve": true})).await;
 
     let home = r.ok("bima", "me.home", json!({})).await;
     let offer = &home["offers"][0]["offer"];
@@ -107,7 +111,7 @@ async fn full_leave_flow() {
     let mail = r.first_waiting().await;
     assert_eq!(mail["tool"], "send_email");
     assert!(!r.dir.join("email").exists(), "tidak ada email sebelum disetujui");
-    r.ok("main", "approval.decide", json!({"id": mail["id"], "approve": true})).await;
+    r.ok("joko", "approval.decide", json!({"id": mail["id"], "approve": true})).await;
     let sent = r.ok("main", "mail.list", json!({})).await;
     assert!(sent.as_array().unwrap().iter().all(|m| m["status"] == "disimpan"));
     assert_eq!(std::fs::read_dir(r.dir.join("email")).unwrap().count(), 2);
@@ -115,7 +119,7 @@ async fn full_leave_flow() {
     let run = r.ok("main", "agent.runs", json!({})).await[0].clone();
     assert_eq!(run["status"], "selesai");
     assert_eq!(r.ok("main", "audit.list", json!({})).await["intact"], true);
-    r.err("main", "approval.decide", json!({"id": mail["id"], "approve": true})).await;
+    r.err("joko", "approval.decide", json!({"id": mail["id"], "approve": true})).await;
 }
 
 #[tokio::test]
@@ -127,9 +131,9 @@ async fn admin_can_pick_someone_else() {
     edited["to"] = json!("P-009");
     let mut forged = edited.clone();
     forged["task_id"] = json!(3);
-    r.err("main", "approval.decide", json!({"id": a["id"], "approve": true, "edited": forged})).await;
-    r.ok("main", "approval.decide", json!({"id": a["id"], "approve": true, "edited": edited})).await;
-    let t = r.ok("main", "task.list", json!({})).await["transfers"][0].clone();
+    r.err("joko", "approval.decide", json!({"id": a["id"], "approve": true, "edited": forged})).await;
+    r.ok("joko", "approval.decide", json!({"id": a["id"], "approve": true, "edited": edited})).await;
+    let t = r.ok("joko", "task.list", json!({})).await["transfers"][0].clone();
     assert_eq!((t["to_id"].as_str(), t["status"].as_str()), (Some("P-009"), Some("menunggu_staf")));
 }
 
@@ -139,7 +143,7 @@ async fn stopping_a_run_withdraws_its_proposals() {
     r.start_leave().await;
     let a = r.first_waiting().await;
     r.ok("main", "agent.stop", json!({"id": a["run_id"]})).await;
-    r.err("main", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+    r.err("joko", "approval.decide", json!({"id": a["id"], "approve": true})).await;
     assert!(r.first_waiting().await.is_null());
 }
 
@@ -205,7 +209,7 @@ async fn staff_correction_waits_for_admin() {
     assert!(r.ok("bima", "me.home", json!({})).await["attendance"]["clock_in"].is_null());
     let a = r.first_waiting().await;
     assert_eq!(a["proposed_by"], "P-007");
-    r.ok("main", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+    r.ok("joko", "approval.decide", json!({"id": a["id"], "approve": true})).await;
     assert_eq!(r.ok("bima", "me.home", json!({})).await["attendance"]["status"], "hadir");
 }
 
@@ -213,7 +217,7 @@ async fn staff_correction_waits_for_admin() {
 #[tokio::test]
 async fn shift_conflicts_need_confirmation() {
     let r = Rig::demo(2027, 1, 6).await;
-    let week = r.ok("main", "schedule.week", json!({"date": "2027-01-06"})).await;
+    let week = r.ok("joko", "schedule.week", json!({"date": "2027-01-06"})).await;
     let days: Vec<_> = week["assignments"]
         .as_array()
         .unwrap()
@@ -223,11 +227,38 @@ async fn shift_conflicts_need_confirmation() {
         .collect();
     let free = (4..=10).map(|d| json!(format!("2027-01-{d:02}"))).find(|d| !days.contains(d)).unwrap();
     let change = json!({"employee_id": "P-007", "date": free, "shift_id": 2});
-    let first = r.ok("main", "schedule.change", json!({"change": change})).await;
+    let first = r.ok("joko", "schedule.change", json!({"change": change})).await;
     assert_eq!((first["saved"].as_bool(), first["conflicts"][0]["kind"].as_str()), (Some(false), Some("over_weekly_hours")));
-    assert_eq!(r.ok("main", "schedule.change", json!({"change": change, "confirm": true})).await["saved"], true);
-    r.err("main", "schedule.change", json!({"change": {"employee_id": "P-007", "date": free, "shift_id": 5}, "confirm": true}))
+    assert_eq!(r.ok("joko", "schedule.change", json!({"change": change, "confirm": true})).await["saved"], true);
+    r.err("joko", "schedule.change", json!({"change": {"employee_id": "P-007", "date": free, "shift_id": 5}, "confirm": true}))
         .await;
+}
+
+#[tokio::test]
+async fn lead_unit_scoping_and_supervisor_approval_logs() {
+    let r = Rig::demo(2027, 1, 6).await;
+    r.ok("hendra", "auth.login", json!({"username": "hendra", "password": "demo1234"})).await;
+    r.ok("indah", "auth.login", json!({"username": "indah", "password": "demo1234"})).await;
+
+    r.start_leave().await;
+    let a = r.first_waiting().await;
+    assert!(r.ok("indah", "approval.list", json!({})).await["waiting"].as_array().unwrap().is_empty());
+    assert!(r.ok("hendra", "approval.list", json!({})).await["waiting"].as_array().unwrap().is_empty());
+    r.err("indah", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+    r.err("hendra", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+
+    r.ok("joko", "approval.decide", json!({"id": a["id"], "approve": true})).await;
+
+    let hendra_recent = r.ok("hendra", "approval.list", json!({})).await["recent"].as_array().unwrap().clone();
+    assert!(hendra_recent.iter().any(|x| x["id"] == a["id"]), "supervisor harus melihat log persetujuan kepala unit");
+    let indah_recent = r.ok("indah", "approval.list", json!({})).await["recent"].as_array().unwrap().clone();
+    assert!(!indah_recent.iter().any(|x| x["id"] == a["id"]), "kepala unit lain tidak boleh melihat log Gudang");
+
+    let hendra_tasks = r.ok("hendra", "task.list", json!({})).await["tasks"].as_array().unwrap().clone();
+    let joko_tasks = r.ok("joko", "task.list", json!({})).await["tasks"].as_array().unwrap().clone();
+    assert!(!joko_tasks.is_empty());
+    assert!(hendra_tasks.iter().all(|t| t["owner_id"] != "P-006" && t["owner_id"] != "P-007"));
+    r.err("indah", "schedule.change", json!({"change": {"employee_id": "P-007", "date": "2027-01-06", "shift_id": 2}})).await;
 }
 
 /// Lembur di hari libur belum didukung, jadi harus menahan penguncian, bukan dihitung dengan tarif biasa.

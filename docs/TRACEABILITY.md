@@ -10,8 +10,8 @@ Mengikuti ISO/IEC/IEEE 29148. Nomor kebutuhan berasal dari spesifikasi v0.2. "E2
 | R-04 Log presensi dan koreksi | `store::attendance`, `Attendance.tsx` | `staff_correction_waits_for_admin`, `formulas_are_neutralised` | Selesai |
 | R-05 Cek payroll | `domain::checks`, `store::payroll` | `payroll_draft_has_fixable_problems` | Selesai |
 | R-06 Slip gaji PDF | `host::payslip_pdf` | `payroll_from_draft_to_payslip` | Selesai |
-| R-07 Shift dan penugasan | `store::schedule`, `Schedule.tsx` | `shift_conflicts_need_confirmation` | Selesai |
-| R-08 Pusat persetujuan | `gate`, `Approvals.tsx` | 11 uji `gate`, E2E | Selesai |
+| R-07 Shift dan penugasan | `store::schedule`, `host::lead`, `Schedule.tsx` | `shift_conflicts_need_confirmation`, `lead_unit_scoping_and_supervisor_approval_logs` | Selesai |
+| R-08 Pusat persetujuan | `gate`, `host::lead`, `Approvals.tsx` | 11 uji `gate`, `lead_unit_scoping_and_supervisor_approval_logs` | Selesai |
 | R-09 Log aktivitas agen | `store::runs`, `gate::audit` | `audit_chain_detects_edits_and_deletions`, E2E | Selesai |
 | R-10 Pengalihan tugas | `agent::leave_flow` | UJ-01 sampai UJ-04 di `flows.rs` | Selesai |
 | R-11 Email setelah disetujui | `store::outbox`, `host::mailer` | `full_leave_flow`, `changing_content_after_approval_is_refused` | Selesai, SMTP asli belum diuji |

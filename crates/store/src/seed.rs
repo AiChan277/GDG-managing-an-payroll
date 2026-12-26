@@ -152,12 +152,13 @@ pub async fn demo(db: &Db, now: DateTime<Local>) -> Result<()> {
     }
 
     let shifts = [
-        (1, "Kantor", "Kantor", hm(8, 0), hm(17, 0), 2),
+        (1, "Pagi", "Kantor", hm(8, 0), hm(17, 0), 2),
         (2, "Pagi", "Gudang", hm(8, 0), hm(17, 0), 3),
         (3, "Pagi", "Toko", hm(8, 0), hm(17, 0), 3),
         (4, "Siang", "Toko", hm(13, 0), hm(22, 0), 3),
         (5, "Pagi", "Kasir", hm(8, 0), hm(17, 0), 2),
         (6, "Siang", "Kasir", hm(13, 0), hm(22, 0), 1),
+        (7, "Siang", "Kantor", hm(13, 0), hm(22, 0), 0),
     ];
     for s in shifts {
         sqlx::query("INSERT INTO shift (id, name, unit, start, end, min_staff) VALUES (?,?,?,?,?,?)")

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { call, showWindow, useData, type Entry } from "../api";
+import { useData, type Entry } from "../api";
 import type { PageId } from "../Admin";
 import { fmtDay, fmtTime, num, place, shortRupiah } from "../format";
-import { Button, Loading, Page, Segmented, Status, useAction } from "../ui";
+import { Button, Loading, Page, Segmented, Status } from "../ui";
 
 type Span = "day" | "week" | "month" | "quarter";
 interface Data {
@@ -34,10 +34,9 @@ function change(value: number | null, previous: number | null, unit: string) {
   return `${d > 0 ? "Naik" : "Turun"} ${size}`;
 }
 
-export function Summary({ demo, go }: { demo: boolean; go: (p: PageId) => void }) {
+export function Summary({ go }: { demo?: boolean; go: (p: PageId) => void }) {
   const [span, setSpan] = useState<Span>("week");
   const { data, error } = useData<Data>("summary", { span });
-  const { busy, run } = useAction();
   const pick = (
     <Segmented<Span>
       name="Cakupan performa"
@@ -66,30 +65,6 @@ export function Summary({ demo, go }: { demo: boolean; go: (p: PageId) => void }
 
   return (
     <Page title="Ringkasan" tools={pick}>
-      {demo && (
-        <div className="card card-tight demo-bar">
-          <div className="demo-bar-text">
-            <span className="pill agent">Mode demo</span>
-            <p>Coba alur utamanya: buat Rani izin mendadak, setujui, lalu jawab tugasnya sebagai Bima.</p>
-          </div>
-          <div className="actions">
-            <Button
-              kind="primary"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await call("demo.simulate_leave");
-                  go("persetujuan");
-                }, "Rani mengajukan izin sakit untuk hari ini dan besok.")
-              }
-            >
-              Simulasikan izin mendadak
-            </Button>
-            <Button onClick={() => void run(() => showWindow("staff", "bima"))}>Buka jendela Bima</Button>
-          </div>
-        </div>
-      )}
-
       <section className="card" aria-labelledby="performa">
         <div className="card-head">
           <div className="card-head-title">

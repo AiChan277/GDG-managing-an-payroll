@@ -14,7 +14,7 @@ async fn setup() -> (SqlitePool, Gate) {
 }
 
 fn admin() -> Decider {
-    Decider { user_id: "admin".into(), is_admin: true, pin_verified: false }
+    Decider { user_id: "admin".into(), is_admin: true, is_lead: false, pin_verified: false }
 }
 
 fn email() -> SendEmail {
