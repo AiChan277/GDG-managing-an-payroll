@@ -8,30 +8,32 @@ interface Data {
   tasks: Task[];
   loads: Record<string, { hours: number; avg_complexity: number; tasks: number }>;
   transfers: Transfer[];
+  capacities?: Record<string, number>;
 }
 
-export function Tasks({ today }: { today: string }) {
+export function Tasks({ today, fixedUnit }: { today: string; fixedUnit?: string }) {
   const { data, error } = useData<Data>("task.list");
-  const staff = useData<{ employees: { id: string; name: string; unit: string; weekly_capacity: number }[] }>("employee.list");
-  const [unit, setUnit] = useState("");
+  const allPeople = [...usePeople().values()];
+  const [unit, setUnit] = useState(fixedUnit ?? "");
   const [adding, setAdding] = useState(false);
   const [move, setMove] = useState<Task>();
   const name = useName();
-  if (!data || !staff.data)
+  if (!data)
     return (
       <Page title="Tugas">
         <div className="card">
-          <Loading error={error ?? staff.error} />
+          <Loading error={error} />
         </div>
       </Page>
     );
-  const people = staff.data.employees;
-  const units = [...new Set(people.map((p) => p.unit))].sort();
-  const inUnit = new Set(people.filter((p) => !unit || p.unit === unit).map((p) => p.id));
+  const activeUnit = fixedUnit ?? unit;
+  const units = [...new Set(allPeople.map((p) => p.unit))].sort();
+  const inUnit = new Set(allPeople.filter((p) => !activeUnit || p.unit === activeUnit).map((p) => p.id));
   const activeTasks = data.tasks.filter((t) => inUnit.has(t.owner_id));
-  const loads = people
+  const cap = (id: string) => data.capacities?.[id] ?? 40;
+  const loads = allPeople
     .filter((p) => inUnit.has(p.id))
-    .map((p) => ({ ...p, load: data.loads[p.id] ?? { hours: 0, avg_complexity: 0, tasks: 0 } }))
+    .map((p) => ({ ...p, weekly_capacity: cap(p.id), load: data.loads[p.id] ?? { hours: 0, avg_complexity: 0, tasks: 0 } }))
     .sort((a, b) => b.load.hours / b.weekly_capacity - a.load.hours / a.weekly_capacity);
   const open = data.transfers.filter((t) => t.status === "menunggu_staf");
   const history = data.transfers.filter((t) => t.status !== "menunggu_staf").slice(0, 10);
@@ -45,18 +47,21 @@ export function Tasks({ today }: { today: string }) {
         </Button>
       }
     >
-      <section className="card card-tight stack" aria-label="Saringan unit dan tawaran aktif">
-        <div className="row">
-          <div className="filters">
-            <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-              <option value="">Semua unit</option>
-              {units.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </Select>
+      {(!fixedUnit || open.length > 0) && (
+        <section className="card card-tight stack" aria-label="Saringan unit dan tawaran aktif">
+          <div className="row">
+            <div className="filters">
+              {!fixedUnit && (
+                <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+                  <option value="">Semua unit</option>
+                  {units.map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                </Select>
+              )}
+            </div>
+            <small>{open.length > 0 ? `${open.length} tawaran menunggu jawaban staf` : "Tidak ada tawaran menunggu jawaban"}</small>
           </div>
-          <small>{open.length > 0 ? `${open.length} tawaran menunggu jawaban staf` : "Tidak ada tawaran menunggu jawaban"}</small>
-        </div>
 
         {open.length > 0 && (
           <div className="stack">
@@ -76,7 +81,8 @@ export function Tasks({ today }: { today: string }) {
             ))}
           </div>
         )}
-      </section>
+        </section>
+      )}
 
       <section className="card" aria-labelledby="aktif">
         <div className="card-head">
@@ -192,14 +198,14 @@ export function Tasks({ today }: { today: string }) {
           </ul>
         </section>
       )}
-      {adding && <NewTask today={today} onClose={() => setAdding(false)} />}
+      {adding && <NewTask today={today} fixedUnit={fixedUnit} onClose={() => setAdding(false)} />}
       {move && <Move task={move} onClose={() => setMove(undefined)} />}
     </Page>
   );
 }
 
-function NewTask({ today, onClose }: { today: string; onClose: () => void }) {
-  const people = [...usePeople().values()];
+function NewTask({ today, fixedUnit, onClose }: { today: string; fixedUnit?: string; onClose: () => void }) {
+  const people = [...usePeople().values()].filter((p) => !fixedUnit || p.unit === fixedUnit);
   const { busy, run } = useAction();
   const [f, setF] = useState({ title: "", description: "", owner_id: people[0]?.id ?? "", hours: "4", complexity: "2", required_skill: "", day: addDays(today, 3), time: "16:00" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });

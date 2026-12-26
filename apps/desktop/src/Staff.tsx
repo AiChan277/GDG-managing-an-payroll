@@ -19,12 +19,18 @@ interface Home {
 }
 const DOMAIN = { atasan: "Atasan unit", kantor: "Kantor", operasional: "Operasional" };
 
-export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void }) {
+export function Staff({ state, onLeave, embedded = false }: { state: AppState; onLeave: () => void; embedded?: boolean }) {
   const { data, error } = useData<Home>("me.home");
   const { busy, run } = useAction();
   const [form, setForm] = useState<"leave" | "correction">();
   if (!data)
-    return (
+    return embedded ? (
+      <main>
+        <div className="card">
+          <Loading error={error} />
+        </div>
+      </main>
+    ) : (
       <div className="staff">
         <main>
           <div className="card">
@@ -36,8 +42,8 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
   const a = data.attendance;
   const days = Array.from({ length: 7 }, (_, i) => addDays(data.today, i));
   const me = state.session!;
-  return (
-    <div className="staff">
+  const content = (
+    <>
       <main>
         <header className="page-head">
           <div className="page-head-title">
@@ -46,17 +52,19 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
               {me.unit}, {DOMAIN[me.domain].toLowerCase()}
             </small>
           </div>
-          <Button
-            kind="quiet"
-            onClick={() =>
-              void run(async () => {
-                await call("auth.logout");
-                onLeave();
-              })
-            }
-          >
-            Keluar
-          </Button>
+          {!embedded && (
+            <Button
+              kind="quiet"
+              onClick={() =>
+                void run(async () => {
+                  await call("auth.logout");
+                  onLeave();
+                })
+              }
+            >
+              Keluar
+            </Button>
+          )}
         </header>
 
         <div className="page-body">
@@ -176,8 +184,9 @@ export function Staff({ state, onLeave }: { state: AppState; onLeave: () => void
       </main>
       {form === "leave" && <LeaveForm today={data.today} onClose={() => setForm(undefined)} />}
       {form === "correction" && <CorrectionForm today={data.today} onClose={() => setForm(undefined)} />}
-    </div>
+    </>
   );
+  return embedded ? content : <div className="staff">{content}</div>;
 }
 
 function Offer({ offer, task }: { offer: Transfer; task: Task }) {

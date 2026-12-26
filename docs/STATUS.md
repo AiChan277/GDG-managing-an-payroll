@@ -9,7 +9,7 @@ Diperbarui 23 Desember 2026, versi 0.1.0. Perbarui berkas ini setiap kali kemamp
 - Alur 3, KPI terendah dan kemungkinan sebabnya, dari jendela mengambang.
 - Alur 4, cek payroll sampai slip PDF, termasuk hitung ulang Desember.
 - Alur 5, membaca basis data perusahaan. Teruji penuh dengan berkas SQLite.
-- Halaman admin, staf, dan atasan. Mode demo dengan 30 pegawai rekaan.
+- Halaman admin, staf, dan atasan (Persetujuan, Shift, dan Tugas kini di sisi atasan per unit). Mode demo dengan 30 pegawai rekaan.
 
 ## Belum teruji
 
@@ -37,7 +37,7 @@ Diperbarui 23 Desember 2026, versi 0.1.0. Perbarui berkas ini setiap kali kemamp
 
 Kasus berikut menolak penguncian, bukan ditebak: lembur di hari libur, status PTKP kosong, data gaji setahun yang bolong, bulan yang belum berakhir, dan bulan setelah Februari 2027 sampai batas upah JP yang baru dimasukkan.
 
-Kasus berikut **belum dikenali** oleh aplikasi dan harus dihitung di luar: THR, pegawai yang berhenti di tengah tahun, pegawai asing yang baru menetap, dan potongan pinjaman. Hari libur bawaan mode demo hanya lima tanggal tetap, dan mode perusahaan mulai kosong. Masukkan semua libur resmi lewat **Shift, Hari libur** sebelum mengunci payroll. Tanpa itu, lembur di hari libur dihitung dengan tarif biasa.
+Kasus berikut **belum dikenali** oleh aplikasi dan harus dihitung di luar: THR, pegawai yang berhenti di tengah tahun, pegawai asing yang baru menetap, dan potongan pinjaman. Hari libur bawaan mode demo hanya lima tanggal tetap, dan mode perusahaan mulai kosong. Masukkan semua libur resmi lewat **Cek payroll, Hari libur** sebelum mengunci payroll. Tanpa itu, lembur di hari libur dihitung dengan tarif biasa.
 
 ## Perbedaan dari spesifikasi v0.2
 

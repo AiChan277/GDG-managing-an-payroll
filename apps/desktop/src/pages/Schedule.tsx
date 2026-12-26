@@ -25,17 +25,16 @@ const explain = (c: Conflict) =>
       ? `Pegawai sedang izin pada ${fmtDay(c.date!)}.`
       : `Shift pada ${fmtDay(c.date!)} bertabrakan dengan shift sebelumnya.`;
 
-export function Schedule({ today }: { today: string }) {
+export function Schedule({ today, fixedUnit }: { today: string; fixedUnit?: string }) {
   const [date, setDate] = useState(today);
-  const [unit, setUnit] = useState("Gudang");
+  const [unit, setUnit] = useState(fixedUnit ?? "Gudang");
   const [ask, setAsk] = useState<{ change: Change; conflicts: Conflict[] }>();
   const [adding, setAdding] = useState(false);
-  const [holidays, setHolidays] = useState(false);
   const { data, error } = useData<Week>("schedule.week", { date });
   const people = [...usePeople().values()];
   const { busy, run } = useAction();
   const units = [...new Set(people.map((p) => p.unit))].sort();
-  const current = units.includes(unit) ? unit : (units[0] ?? "");
+  const current = fixedUnit ?? (units.includes(unit) ? unit : (units[0] ?? ""));
   const staff = people.filter((p) => p.unit === current);
   const days = data ? Array.from({ length: 7 }, (_, i) => addDays(data.from, i)) : [];
   const shifts = data?.shifts.filter((s) => s.unit === current) ?? [];
@@ -53,22 +52,21 @@ export function Schedule({ today }: { today: string }) {
     <Page
       title="Shift"
       tools={
-        <>
-          <Button onClick={() => setHolidays(true)}>Hari libur</Button>
-          <Button kind="primary" onClick={() => setAdding(true)}>
-            Tambah shift
-          </Button>
-        </>
+        <Button kind="primary" onClick={() => setAdding(true)}>
+          Tambah shift
+        </Button>
       }
     >
       <section className="card card-tight" aria-label="Kontrol unit dan minggu">
         <div className="row">
           <div className="filters">
-            <Select label="Unit" value={current} onChange={(e) => setUnit(e.target.value)}>
-              {units.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </Select>
+            {!fixedUnit && (
+              <Select label="Unit" value={current} onChange={(e) => setUnit(e.target.value)}>
+                {units.map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </Select>
+            )}
             {data && (
               <small style={{ paddingBottom: 8 }}>
                 {fmtDay(data.from)} sampai {fmtDay(data.to)}
@@ -142,7 +140,7 @@ export function Schedule({ today }: { today: string }) {
                               <option value="">Libur</option>
                               {shifts.map((s) => (
                                 <option key={s.id} value={s.id}>
-                                  {s.name}
+                                  {s.name} ({s.start.slice(0, 5)}–{s.end.slice(0, 5)})
                                 </option>
                               ))}
                             </select>
@@ -196,50 +194,12 @@ export function Schedule({ today }: { today: string }) {
           </ul>
         </Dialog>
       )}
-      {holidays && <Holidays today={today} onClose={() => setHolidays(false)} />}
-      {adding && <NewShift unit={current} onClose={() => setAdding(false)} />}
+      {adding && <NewShift unit={current} fixedUnit={Boolean(fixedUnit)} onClose={() => setAdding(false)} />}
     </Page>
   );
 }
 
-function Holidays({ today, onClose }: { today: string; onClose: () => void }) {
-  const { data, error } = useData<{ date: string; name: string }[]>("holiday.list");
-  const { busy, run } = useAction();
-  const [date, setDate] = useState(today);
-  const [name, setName] = useState("");
-  const save = async () => {
-    if (await run(() => call("holiday.save", { date, name }), "Hari libur disimpan.")) setName("");
-  };
-  return (
-    <Dialog title="Hari libur" submit="Tambah hari libur" busy={busy} onClose={onClose} onSubmit={() => void save()}>
-      <p>Masukkan semua libur resmi dan cuti bersama. Lembur di hari libur punya tarif berbeda dan akan menahan penguncian payroll.</p>
-      {!data ? (
-        <Loading error={error} />
-      ) : (
-        <ul className="list">
-          {data.map((h) => (
-            <li key={h.date}>
-              <div className="row">
-                <span>
-                  {fmtDay(h.date)} {h.date.slice(0, 4)}, {h.name}
-                </span>
-                <Button kind="quiet" disabled={busy} aria-label={`Hapus ${h.name} ${h.date}`} onClick={() => void run(() => call("holiday.delete", { date: h.date }), "Hari libur dihapus.")}>
-                  Hapus
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="fields">
-        <Field label="Tanggal" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        <Field label="Nama hari libur" value={name} onChange={(e) => setName(e.target.value)} required />
-      </div>
-    </Dialog>
-  );
-}
-
-function NewShift({ unit, onClose }: { unit: string; onClose: () => void }) {
+function NewShift({ unit, fixedUnit, onClose }: { unit: string; fixedUnit: boolean; onClose: () => void }) {
   const { busy, run } = useAction();
   const [f, setF] = useState({ name: "", unit, start: "08:00", end: "17:00", min_staff: "2" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -251,7 +211,7 @@ function NewShift({ unit, onClose }: { unit: string; onClose: () => void }) {
     <Dialog title="Tambah shift" busy={busy} onClose={onClose} onSubmit={() => void save()}>
       <div className="fields">
         <Field label="Nama shift" value={f.name} onChange={set("name")} required />
-        <Field label="Unit" value={f.unit} onChange={set("unit")} required />
+        <Field label="Unit" value={f.unit} onChange={set("unit")} disabled={fixedUnit} required />
         <Field label="Mulai" type="time" value={f.start} onChange={set("start")} required />
         <Field label="Selesai" type="time" value={f.end} onChange={set("end")} required />
         <Field label="Minimal orang" type="number" min={0} value={f.min_staff} onChange={set("min_staff")} required />

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { call, useData, type Payslip } from "../api";
-import { addMonths, fmtMonth, num, rupiah } from "../format";
+import { addMonths, fmtDay, fmtMonth, num, rupiah } from "../format";
 import { Button, Dialog, Field, Loading, Page, Select, Status, useAction } from "../ui";
 import { Fix } from "./Attendance";
 
@@ -37,6 +37,7 @@ export function Payroll({ today }: { today: string }) {
   const [tax, setTax] = useState<Line>();
   const [detail, setDetail] = useState<Line>();
   const [locking, setLocking] = useState(false);
+  const [holidays, setHolidays] = useState(false);
   const months = Array.from({ length: 12 }, (_, i) => addMonths(today.slice(0, 7), -i));
   const total = (f: (s: Payslip) => number) => (data?.lines ?? []).reduce((n, l) => n + (l.slip ? f(l.slip) : 0), 0);
   const issues = (data?.lines ?? []).flatMap((l) => l.findings.map((f) => ({ l, f }))).sort((a, b) => a.f.severity.localeCompare(b.f.severity));
@@ -55,11 +56,14 @@ export function Payroll({ today }: { today: string }) {
     <Page
       title="Cek payroll"
       tools={
-        ready && (
-          <Button kind="decide" onClick={() => setLocking(true)}>
-            Kunci dan terbitkan slip
-          </Button>
-        )
+        <>
+          <Button onClick={() => setHolidays(true)}>Hari libur</Button>
+          {ready && (
+            <Button kind="decide" onClick={() => setLocking(true)}>
+              Kunci dan terbitkan slip
+            </Button>
+          )}
+        </>
       }
     >
       <section className="card stack" aria-label="Periode dan ringkasan payroll">
@@ -206,8 +210,46 @@ export function Payroll({ today }: { today: string }) {
           <SlipTable slip={detail.slip!} />
         </Dialog>
       )}
+      {holidays && <Holidays today={today} onClose={() => setHolidays(false)} />}
       {locking && data && <Lock period={period} people={data.lines.length} total={total((s) => s.net_pay)} onClose={() => setLocking(false)} />}
     </Page>
+  );
+}
+
+function Holidays({ today, onClose }: { today: string; onClose: () => void }) {
+  const { data, error } = useData<{ date: string; name: string }[]>("holiday.list");
+  const { busy, run } = useAction();
+  const [date, setDate] = useState(today);
+  const [name, setName] = useState("");
+  const save = async () => {
+    if (await run(() => call("holiday.save", { date, name }), "Hari libur disimpan.")) setName("");
+  };
+  return (
+    <Dialog title="Hari libur" submit="Tambah hari libur" busy={busy} onClose={onClose} onSubmit={() => void save()}>
+      <p>Masukkan semua libur resmi dan cuti bersama. Lembur di hari libur punya tarif berbeda dan akan menahan penguncian payroll.</p>
+      {!data ? (
+        <Loading error={error} />
+      ) : (
+        <ul className="list">
+          {data.map((h) => (
+            <li key={h.date}>
+              <div className="row">
+                <span>
+                  {fmtDay(h.date)} {h.date.slice(0, 4)}, {h.name}
+                </span>
+                <Button kind="quiet" disabled={busy} aria-label={`Hapus ${h.name} ${h.date}`} onClick={() => void run(() => call("holiday.delete", { date: h.date }), "Hari libur dihapus.")}>
+                  Hapus
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="fields">
+        <Field label="Tanggal" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        <Field label="Nama hari libur" value={name} onChange={(e) => setName(e.target.value)} required />
+      </div>
+    </Dialog>
   );
 }
 
