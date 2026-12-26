@@ -11,6 +11,9 @@ use serde_json::Value;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(90);
+pub const DEFAULT_MAX_TOKENS: i64 = 16_000;
+pub const MIN_MAX_TOKENS: i64 = 256;
+pub const MAX_MAX_TOKENS: i64 = 128_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ToolCall {
@@ -77,6 +80,8 @@ pub enum ModelError {
     Remote(String),
     #[error("Alamat model tidak aman. Gunakan https, atau http untuk komputer ini saja.")]
     InsecureUrl,
+    #[error("Batas max token harus antara {MIN_MAX_TOKENS} sampai {MAX_MAX_TOKENS}.")]
+    InvalidMaxTokens,
 }
 
 pub type Result<T> = std::result::Result<T, ModelError>;
@@ -91,13 +96,19 @@ pub enum ModelConfig {
     Ollama {
         url: String,
         model: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_tokens: Option<i64>,
     },
     Claude {
         model: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_tokens: Option<i64>,
     },
     OpenaiCompatible {
         url: String,
         model: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_tokens: Option<i64>,
     },
 }
 
@@ -106,8 +117,24 @@ impl ModelConfig {
         match self {
             Self::Off => "Tanpa model".into(),
             Self::Ollama { model, .. } => format!("Ollama: {model}"),
-            Self::Claude { model } => format!("Claude: {model}"),
+            Self::Claude { model, .. } => format!("Claude: {model}"),
             Self::OpenaiCompatible { model, .. } => format!("Layanan lain: {model}"),
+        }
+    }
+
+    pub fn max_tokens(&self) -> Option<i64> {
+        match self {
+            Self::Off => None,
+            Self::Ollama { max_tokens, .. } | Self::Claude { max_tokens, .. } | Self::OpenaiCompatible { max_tokens, .. } => {
+                *max_tokens
+            }
+        }
+    }
+
+    pub fn check_max_tokens(&self) -> Result<()> {
+        match self.max_tokens() {
+            Some(n) if !(MIN_MAX_TOKENS..=MAX_MAX_TOKENS).contains(&n) => Err(ModelError::InvalidMaxTokens),
+            _ => Ok(()),
         }
     }
 
@@ -156,18 +183,19 @@ impl Model {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| ModelError::Remote(e.to_string()))?;
+        config.check_max_tokens()?;
         match config {
             ModelConfig::Off => Err(ModelError::NotConfigured),
-            ModelConfig::Ollama { url, model } => {
+            ModelConfig::Ollama { url, model, max_tokens } => {
                 check_url(url)?;
-                Ok(Self::Ollama(ollama::Ollama::new(http, url, model)))
+                Ok(Self::Ollama(ollama::Ollama::new(http, url, model, *max_tokens)))
             }
-            ModelConfig::Claude { model } => {
-                Ok(Self::Claude(claude::Claude::new(model, key.ok_or(ModelError::Unauthorized)?, None)?))
+            ModelConfig::Claude { model, max_tokens } => {
+                Ok(Self::Claude(claude::Claude::new(model, key.ok_or(ModelError::Unauthorized)?, None, *max_tokens)?))
             }
-            ModelConfig::OpenaiCompatible { url, model } => {
+            ModelConfig::OpenaiCompatible { url, model, max_tokens } => {
                 check_url(url)?;
-                Ok(Self::OpenAi(openai::OpenAi::new(http, url, model, key)))
+                Ok(Self::OpenAi(openai::OpenAi::new(http, url, model, key, *max_tokens)))
             }
         }
     }
@@ -293,12 +321,13 @@ mod tests {
     async fn ollama_format() {
         let reply = json!({"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "t", "arguments": {"a": 2}}}]}, "prompt_eval_count": 7, "eval_count": 3});
         let (url, seen) = testing::serve(vec![(200, reply)]).await;
-        let m = Model::connect(&ModelConfig::Ollama { url, model: "qwen3:8b".into() }, None).unwrap();
+        let m = Model::connect(&ModelConfig::Ollama { url, model: "qwen3:8b".into(), max_tokens: Some(4096) }, None).unwrap();
         let r = m.chat("s", &history(), &[]).await.unwrap();
         let Msg::Assistant { calls, .. } = r.message else { panic!() };
         assert_eq!((calls[0].name.as_str(), &calls[0].args), ("t", &json!({"a": 2})));
         let sent = seen.lock().unwrap().remove(0);
         assert_eq!(sent["stream"], false);
+        assert_eq!(sent["options"]["num_predict"], 4096);
         assert_eq!(sent["messages"][3], json!({"role": "tool", "tool_name": "t", "content": "{\"b\":2}"}));
     }
 
@@ -306,11 +335,14 @@ mod tests {
     async fn openai_format() {
         let reply = json!({"choices": [{"finish_reason": "tool_calls", "message": {"content": null, "tool_calls": [{"id": "x", "function": {"name": "t", "arguments": "{\"a\":3}"}}]}}], "usage": {"prompt_tokens": 5, "completion_tokens": 2}});
         let (url, seen) = testing::serve(vec![(200, reply)]).await;
-        let m = Model::connect(&ModelConfig::OpenaiCompatible { url, model: "m".into() }, Some("k".into())).unwrap();
+        let m =
+            Model::connect(&ModelConfig::OpenaiCompatible { url, model: "m".into(), max_tokens: Some(2048) }, Some("k".into()))
+                .unwrap();
         let r = m.chat("s", &history(), &[]).await.unwrap();
         let Msg::Assistant { calls, .. } = r.message else { panic!() };
         assert_eq!(calls[0].args, json!({"a": 3}));
         let sent = seen.lock().unwrap().remove(0);
+        assert_eq!(sent["max_tokens"], 2048);
         assert_eq!(sent["messages"][2]["tool_calls"][0]["function"]["arguments"], "{\"a\":1}");
         assert_eq!(sent["messages"][3]["tool_call_id"], "c1");
     }
@@ -318,10 +350,22 @@ mod tests {
     #[tokio::test]
     async fn errors_are_explained() {
         let (url, _) = testing::serve(vec![(404, json!({"error": "model 'x' not found"}))]).await;
-        let m = Model::connect(&ModelConfig::Ollama { url, model: "x".into() }, None).unwrap();
+        let m = Model::connect(&ModelConfig::Ollama { url, model: "x".into(), max_tokens: None }, None).unwrap();
         assert!(m.chat("s", &history(), &[]).await.unwrap_err().to_string().contains("not found"));
-        let off = Model::connect(&ModelConfig::Ollama { url: "http://127.0.0.1:9".into(), model: "x".into() }, None).unwrap();
+        let off =
+            Model::connect(&ModelConfig::Ollama { url: "http://127.0.0.1:9".into(), model: "x".into(), max_tokens: None }, None)
+                .unwrap();
         assert!(matches!(off.chat("s", &history(), &[]).await, Err(ModelError::Unreachable(_))));
+    }
+
+    #[test]
+    fn max_tokens_is_optional_and_bounded() {
+        let old: ModelConfig = serde_json::from_value(json!({"kind": "claude", "model": "claude-opus-5-6"})).unwrap();
+        assert_eq!(old.max_tokens(), None);
+        let too_small = ModelConfig::Claude { model: "claude-opus-5-6".into(), max_tokens: Some(100) };
+        let too_large = ModelConfig::Claude { model: "claude-opus-5-6".into(), max_tokens: Some(200_000) };
+        assert!(matches!(too_small.check_max_tokens(), Err(ModelError::InvalidMaxTokens)));
+        assert!(matches!(too_large.check_max_tokens(), Err(ModelError::InvalidMaxTokens)));
     }
 
     #[test]

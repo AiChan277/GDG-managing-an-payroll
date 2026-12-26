@@ -1,6 +1,6 @@
 //! Claude lewat SDK Rust resmi. Isi balasan disimpan utuh karena blok berpikir harus dikirim balik apa adanya.
 
-use crate::{ModelError, Msg, Reply, Result, ToolCall, ToolDef, TIMEOUT};
+use crate::{ModelError, Msg, Reply, Result, ToolCall, ToolDef, DEFAULT_MAX_TOKENS, TIMEOUT};
 use anthropic::{
     types::beta::messages::{
         BetaFallbacksParam, BetaMessageParam, BetaStopReason, BetaTool, BetaToolInputSchema, MessageCreateParams,
@@ -9,7 +9,6 @@ use anthropic::{
 };
 use serde_json::{json, Value};
 
-const MAX_TOKENS: i64 = 16_000;
 /// Bila model menolak karena pengaman, server mencoba model cadangan sesuai kategorinya.
 const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
@@ -17,6 +16,7 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 pub struct Claude {
     client: Client,
     model: String,
+    max_tokens: i64,
 }
 
 fn convert(error: &CallError) -> ModelError {
@@ -69,18 +69,18 @@ fn to_wire(m: &Msg) -> Value {
 }
 
 impl Claude {
-    pub fn new(model: &str, key: String, base_url: Option<&str>) -> Result<Self> {
+    pub fn new(model: &str, key: String, base_url: Option<&str>, max_tokens: Option<i64>) -> Result<Self> {
         let mut builder = Client::builder().api_key(key).timeout(TIMEOUT);
         if let Some(url) = base_url {
             builder = builder.base_url(url);
         }
         let client = builder.build().map_err(|e| ModelError::Remote(e.to_string()))?;
-        Ok(Self { client, model: model.into() })
+        Ok(Self { client, model: model.into(), max_tokens: max_tokens.unwrap_or(DEFAULT_MAX_TOKENS) })
     }
 
     pub async fn chat(&self, system: &str, messages: &[Msg], tools: &[ToolDef]) -> Result<Reply> {
         let list: Vec<BetaMessageParam> = messages.iter().map(|m| BetaMessageParam::from_raw(to_wire(m))).collect();
-        let mut params = MessageCreateParams::new(self.model.clone(), list, MAX_TOKENS)
+        let mut params = MessageCreateParams::new(self.model.clone(), list, self.max_tokens)
             .system(system)
             .add_beta(FALLBACK_BETA)
             .fallbacks(BetaFallbacksParam::Default);
@@ -150,7 +150,7 @@ mod tests {
             "usage": {"input_tokens": 100, "output_tokens": 20}
         });
         let (url, seen) = crate::testing::serve(vec![(200, first)]).await;
-        let claude = Claude::new("claude-opus-5-6", "kunci-uji".into(), Some(&url)).unwrap();
+        let claude = Claude::new("claude-opus-5-6", "kunci-uji".into(), Some(&url), Some(4096)).unwrap();
         let tools = [ToolDef {
             name: "get_workload",
             description: "Beban kerja",
@@ -164,6 +164,7 @@ mod tests {
         assert_eq!(raw.as_ref().unwrap()[0]["signature"], "tanda-tangan");
 
         let sent = seen.lock().unwrap().remove(0);
+        assert_eq!(sent["max_tokens"], 4096);
         assert_eq!(sent["fallbacks"], "default");
         assert_eq!(sent["tools"][0]["name"], "get_workload");
         assert_eq!(sent["messages"][0]["content"], "Siapa longgar?");
@@ -173,7 +174,7 @@ mod tests {
     async fn bad_key_is_reported_clearly() {
         let body = json!({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}});
         let (url, _) = crate::testing::serve(vec![(401, body)]).await;
-        let claude = Claude::new("claude-opus-5-6", "salah".into(), Some(&url)).unwrap();
+        let claude = Claude::new("claude-opus-5-6", "salah".into(), Some(&url), None).unwrap();
         let e = claude.chat("s", &[Msg::User { text: "x".into() }], &[]).await.unwrap_err();
         assert!(matches!(e, ModelError::Unauthorized), "{e:?}");
     }

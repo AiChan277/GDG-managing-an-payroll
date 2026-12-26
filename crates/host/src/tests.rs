@@ -336,3 +336,14 @@ async fn demo_and_company_data_stay_apart() {
     let state = again.call("main", "app.state", json!({})).await.unwrap();
     assert_eq!((state["mode"].as_str(), state["session"].is_null()), (Some("demo"), true));
 }
+
+#[tokio::test]
+async fn settings_model_validates_and_saves_max_tokens() {
+    let r = Rig::demo(2027, 1, 6).await;
+    let bad = json!({"config": {"kind": "ollama", "url": "http://localhost:11434", "model": "qwen3:8b", "max_tokens": 100}, "key": null});
+    assert!(r.err("main", "settings.model", bad).await.contains("256"));
+    let ok = json!({"config": {"kind": "ollama", "url": "http://localhost:11434", "model": "qwen3:8b", "max_tokens": 4096}, "key": null});
+    r.ok("main", "settings.model", ok).await;
+    let saved = r.ok("main", "settings.get", json!({})).await;
+    assert_eq!(saved["model"]["max_tokens"], 4096);
+}

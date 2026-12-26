@@ -447,6 +447,7 @@ impl Host {
                     key: Option<String>,
                 }
                 let p: P = arg(params)?;
+                p.config.check_max_tokens()?;
                 if let Some(key) = p.key.filter(|k| !k.trim().is_empty()) {
                     self.secrets().set("model", key.trim()).map_err(HostError::Invalid)?;
                 }

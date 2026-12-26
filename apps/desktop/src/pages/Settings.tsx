@@ -4,7 +4,11 @@ import { num } from "../format";
 import { Button, Field, Loading, Page, Select, useAction } from "../ui";
 import { CompanyDb, type DbConfig } from "./CompanyDb";
 
-type Model = { kind: "off" } | { kind: "ollama"; url: string; model: string } | { kind: "claude"; model: string } | { kind: "openai_compatible"; url: string; model: string };
+type Model =
+  | { kind: "off" }
+  | { kind: "ollama"; url: string; model: string; max_tokens?: number | null }
+  | { kind: "claude"; model: string; max_tokens?: number | null }
+  | { kind: "openai_compatible"; url: string; model: string; max_tokens?: number | null };
 interface Smtp {
   host: string;
   port: number;
@@ -119,6 +123,23 @@ function ModelForm({ data }: { data: Data }) {
             ))}
           {(m.kind === "claude" || m.kind === "openai_compatible") && (
             <Field label="Kunci API" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={data.model_has_key ? "Sudah tersimpan" : ""} hint="Disimpan di penyimpanan rahasia sistem operasi." required={!data.model_has_key && m.kind === "claude"} />
+          )}
+          {m.kind !== "off" && (
+            <Field
+              label="Max token"
+              type="number"
+              min={256}
+              max={128000}
+              step={1}
+              value={m.max_tokens ?? ""}
+              placeholder={m.kind === "claude" ? "16000" : "Bawaan penyedia"}
+              hint="Batas maksimum token keluaran per respons (256–128000). Kosongkan untuk nilai bawaan."
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                const value = raw === "" ? null : Number(raw);
+                setM({ ...m, max_tokens: value !== null && Number.isFinite(value) ? value : null });
+              }}
+            />
           )}
         </div>
         <p className="inset muted">

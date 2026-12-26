@@ -7,11 +7,12 @@ pub struct OpenAi {
     url: String,
     model: String,
     key: Option<String>,
+    max_tokens: Option<i64>,
 }
 
 impl OpenAi {
-    pub fn new(http: reqwest::Client, url: &str, model: &str, key: Option<String>) -> Self {
-        Self { http, url: url.trim_end_matches('/').into(), model: model.into(), key }
+    pub fn new(http: reqwest::Client, url: &str, model: &str, key: Option<String>, max_tokens: Option<i64>) -> Self {
+        Self { http, url: url.trim_end_matches('/').into(), model: model.into(), key, max_tokens }
     }
 
     pub async fn chat(&self, system: &str, messages: &[Msg], tools: &[ToolDef]) -> Result<Reply> {
@@ -40,10 +41,11 @@ impl OpenAi {
             .iter()
             .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.schema}}))
             .collect();
-        let mut request = self
-            .http
-            .post(format!("{}/chat/completions", self.url))
-            .json(&json!({"model": self.model, "messages": list, "tools": tools}));
+        let mut body = json!({"model": self.model, "messages": list, "tools": tools});
+        if let Some(n) = self.max_tokens {
+            body["max_tokens"] = json!(n);
+        }
+        let mut request = self.http.post(format!("{}/chat/completions", self.url)).json(&body);
         if let Some(key) = &self.key {
             request = request.bearer_auth(key);
         }

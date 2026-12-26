@@ -6,11 +6,12 @@ pub struct Ollama {
     http: reqwest::Client,
     url: String,
     model: String,
+    max_tokens: Option<i64>,
 }
 
 impl Ollama {
-    pub fn new(http: reqwest::Client, url: &str, model: &str) -> Self {
-        Self { http, url: url.trim_end_matches('/').into(), model: model.into() }
+    pub fn new(http: reqwest::Client, url: &str, model: &str, max_tokens: Option<i64>) -> Self {
+        Self { http, url: url.trim_end_matches('/').into(), model: model.into(), max_tokens }
     }
 
     pub async fn chat(&self, system: &str, messages: &[Msg], tools: &[ToolDef]) -> Result<Reply> {
@@ -35,9 +36,13 @@ impl Ollama {
             .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.schema}}))
             .collect();
         // Konteks bawaan Ollama terlalu kecil untuk daftar alat dan hasil kueri.
+        let mut options = json!({"num_ctx": 16384, "temperature": 0.2});
+        if let Some(n) = self.max_tokens {
+            options["num_predict"] = json!(n);
+        }
         let body = json!({
             "model": self.model, "messages": list, "tools": tools, "stream": false,
-            "options": {"num_ctx": 16384, "temperature": 0.2},
+            "options": options,
         });
         let r = read(self.http.post(format!("{}/api/chat", self.url)).json(&body).send().await).await?;
         let message = &r["message"];
