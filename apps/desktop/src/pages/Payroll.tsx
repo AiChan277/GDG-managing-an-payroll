@@ -41,6 +41,16 @@ export function Payroll({ today }: { today: string }) {
   const total = (f: (s: Payslip) => number) => (data?.lines ?? []).reduce((n, l) => n + (l.slip ? f(l.slip) : 0), 0);
   const issues = (data?.lines ?? []).flatMap((l) => l.findings.map((f) => ({ l, f }))).sort((a, b) => a.f.severity.localeCompare(b.f.severity));
   const ready = data && data.status === "draf" && !data.blocked && data.blocking === 0;
+  const readiness = !data
+    ? ""
+    : data.status === "terkunci"
+      ? "Slip gaji sudah diterbitkan"
+      : data.blocked
+        ? "Belum bisa dikunci"
+        : data.blocking > 0
+          ? "Perlu perbaikan sebelum dikunci"
+          : "Siap dikunci";
+
   return (
     <Page
       title="Cek payroll"
@@ -52,113 +62,143 @@ export function Payroll({ today }: { today: string }) {
         )
       }
     >
-      <div className="filters">
-        <Select label="Periode" value={period} onChange={(e) => setPeriod(e.target.value)}>
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {fmtMonth(m)}
-            </option>
-          ))}
-        </Select>
-        {data && (
-          <p>
-            Status: <Status value={data.status} />
-          </p>
+      <section className="card stack" aria-label="Periode dan ringkasan payroll">
+        <div className="row">
+          <div className="filters">
+            <Select label="Periode" value={period} onChange={(e) => setPeriod(e.target.value)}>
+              {months.map((m) => (
+                <option key={m} value={m}>
+                  {fmtMonth(m)}
+                </option>
+              ))}
+            </Select>
+            {data && <Status value={data.status} />}
+          </div>
+          {readiness && <small>{readiness}</small>}
+        </div>
+
+        {!data ? (
+          <Loading error={error} />
+        ) : (
+          <>
+            {data.lines.length > 0 && (
+              <dl className="figures money" style={{ paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+                <div>
+                  <dt>Total diterima</dt>
+                  <dd>{rupiah(total((s) => s.net_pay))}</dd>
+                </div>
+                <div>
+                  <dt>Biaya perusahaan</dt>
+                  <dd>{rupiah(total((s) => s.employer_cost))}</dd>
+                </div>
+                <div>
+                  <dt>Pegawai dihitung</dt>
+                  <dd>{data.lines.length} orang</dd>
+                </div>
+                <div>
+                  <dt>Kejanggalan</dt>
+                  <dd className={data.blocking > 0 ? "bad-text" : undefined}>{issues.length} item</dd>
+                </div>
+              </dl>
+            )}
+            {data.blocked && <p className="inset muted">{data.blocked}</p>}
+            {data.final_period && data.status === "draf" && (
+              <p className="inset muted">Desember adalah masa pajak terakhir. PPh 21 dihitung ulang untuk setahun, jadi jumlahnya bisa berbeda jauh atau negatif.</p>
+            )}
+          </>
         )}
-      </div>
-      {!data ? (
-        <Loading error={error} />
-      ) : (
-        <>
-          {data.blocked && <p className="empty">{data.blocked}</p>}
-          {data.final_period && data.status === "draf" && <p className="empty">Desember adalah masa pajak terakhir. PPh 21 dihitung ulang untuk setahun, jadi jumlahnya bisa berbeda jauh atau negatif.</p>}
-          {issues.length > 0 && (
-            <section aria-labelledby="kejanggalan">
-              <div className="section-head">
-                <h2 id="kejanggalan">Kejanggalan</h2>
-                <small>
-                  {data.blocking} harus diperbaiki, {data.warnings} perlu dibaca
-                </small>
+      </section>
+
+      {data && issues.length > 0 && (
+        <section className="card" aria-labelledby="kejanggalan">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="kejanggalan">Kejanggalan</h2>
+              <small>
+                {data.blocking} harus diperbaiki, {data.warnings} perlu dibaca
+              </small>
+            </div>
+          </div>
+          <div>
+            {issues.map(({ l, f }, i) => (
+              <div key={i} className="issue-row">
+                <div className="issue-main">
+                  <span className={f.severity === "blocking" ? "pill bad" : "pill wait"}>{f.severity === "blocking" ? "Harus diperbaiki" : "Peringatan"}</span>
+                  <span>
+                    <strong>{l.name}</strong> <span className="muted">· {f.text}</span>
+                  </span>
+                </div>
+                <div className="actions">
+                  {f.kind === "overtime_without_attendance" && <Button onClick={() => setFix({ line: l, date: f.date! })}>Koreksi presensi</Button>}
+                  {f.kind === "missing_tax_status" && <Button onClick={() => setTax(l)}>Isi status PTKP</Button>}
+                </div>
               </div>
-              <ul className="list">
-                {issues.map(({ l, f }, i) => (
-                  <li key={i}>
-                    <div className="row">
-                      <div>
-                        <h3>{l.name}</h3>
-                        <p>{f.text}</p>
-                      </div>
-                      <div className="actions">
-                        <span className={f.severity === "blocking" ? "status wait" : "muted"}>{f.severity === "blocking" ? "Harus diperbaiki" : "Peringatan"}</span>
-                        {f.kind === "overtime_without_attendance" && <Button onClick={() => setFix({ line: l, date: f.date! })}>Koreksi presensi</Button>}
-                        {f.kind === "missing_tax_status" && <Button onClick={() => setTax(l)}>Isi status PTKP</Button>}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {data.lines.length > 0 && (
-            <section aria-labelledby="rincian">
-              <div className="section-head">
-                <h2 id="rincian">Rincian per pegawai</h2>
-                <small>
-                  Total diterima {rupiah(total((s) => s.net_pay))}, biaya perusahaan {rupiah(total((s) => s.employer_cost))}
-                </small>
-              </div>
-              <div className="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Pegawai</th>
-                      <th>Unit</th>
-                      <th className="num">Upah tetap</th>
-                      <th className="num">Lembur</th>
-                      <th className="num">BPJS</th>
-                      <th className="num">PPh 21</th>
-                      <th className="num">Diterima</th>
-                      <th>
-                        <span className="hidden">Tindakan</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.lines.map((l) => (
-                      <tr key={l.employee_id}>
-                        <td>{l.name}</td>
-                        <td>{l.unit}</td>
-                        {l.slip ? (
-                          <>
-                            <td className="num">{rupiah(l.slip.base_wage + l.slip.fixed_allowance)}</td>
-                            <td className="num">{rupiah(l.slip.overtime_pay)}</td>
-                            <td className="num">{rupiah(l.slip.jht + l.slip.jp + l.slip.health)}</td>
-                            <td className="num">{rupiah(l.slip.tax)}</td>
-                            <td className="num">
-                              <strong>{rupiah(l.slip.net_pay)}</strong>
-                            </td>
-                          </>
-                        ) : (
-                          <td colSpan={5} className="muted">
-                            Belum bisa dihitung
-                          </td>
-                        )}
-                        <td>
-                          {l.slip && (
-                            <Button kind="quiet" aria-label={`Rincian ${l.name}`} onClick={() => setDetail(l)}>
-                              Rincian
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-        </>
+            ))}
+          </div>
+        </section>
       )}
+
+      {data && data.lines.length > 0 && (
+        <section className="card" aria-labelledby="rincian">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="rincian">Rincian per pegawai</h2>
+            </div>
+            <small>Menampilkan {data.lines.length} pegawai</small>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pegawai</th>
+                  <th>Unit</th>
+                  <th className="num">Upah tetap</th>
+                  <th className="num">Lembur</th>
+                  <th className="num">BPJS</th>
+                  <th className="num">PPh 21</th>
+                  <th className="num">Diterima</th>
+                  <th>
+                    <span className="hidden">Tindakan</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.lines.map((l) => (
+                  <tr key={l.employee_id}>
+                    <td>
+                      <strong>{l.name}</strong>
+                    </td>
+                    <td className="muted">{l.unit}</td>
+                    {l.slip ? (
+                      <>
+                        <td className="num">{rupiah(l.slip.base_wage + l.slip.fixed_allowance)}</td>
+                        <td className="num">{rupiah(l.slip.overtime_pay)}</td>
+                        <td className="num">{rupiah(l.slip.jht + l.slip.jp + l.slip.health)}</td>
+                        <td className="num">{rupiah(l.slip.tax)}</td>
+                        <td className="num">
+                          <strong>{rupiah(l.slip.net_pay)}</strong>
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={5} className="muted">
+                        Belum bisa dihitung
+                      </td>
+                    )}
+                    <td>
+                      {l.slip && (
+                        <Button kind="quiet" aria-label={`Rincian ${l.name}`} onClick={() => setDetail(l)}>
+                          Rincian
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {fix && <Fix entry={{ employee_id: fix.line.employee_id, name: fix.line.name, date: fix.date, clock_in: null, clock_out: null }} onClose={() => setFix(undefined)} />}
       {tax && <TaxStatus line={tax} onClose={() => setTax(undefined)} />}
       {detail && (

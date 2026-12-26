@@ -84,7 +84,7 @@ export function useAction() {
   return { busy, run };
 }
 
-export function Button({ kind = "plain", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "plain" | "decide" | "primary" | "quiet" }) {
+export function Button({ kind = "plain", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "plain" | "decide" | "primary" | "agent" | "quiet" }) {
   return <button type="button" {...rest} className={`btn ${kind} ${rest.className ?? ""}`} />;
 }
 
@@ -172,14 +172,17 @@ export function Dialog({
   );
 }
 
-export function Page({ title, tools, children }: { title: string; tools?: ReactNode; children: ReactNode }) {
+export function Page({ title, subtitle, tools, children }: { title: string; subtitle?: string; tools?: ReactNode; children: ReactNode }) {
   return (
     <main id="isi" tabIndex={-1}>
       <header className="page-head">
-        <h1>{title}</h1>
+        <div className="page-head-title">
+          <h1>{title}</h1>
+          {subtitle && <small>{subtitle}</small>}
+        </div>
         {tools && <div className="actions">{tools}</div>}
       </header>
-      {children}
+      <div className="page-body">{children}</div>
     </main>
   );
 }

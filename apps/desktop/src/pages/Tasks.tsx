@@ -17,15 +17,25 @@ export function Tasks({ today }: { today: string }) {
   const [adding, setAdding] = useState(false);
   const [move, setMove] = useState<Task>();
   const name = useName();
-  if (!data || !staff.data) return <Page title="Tugas"><Loading error={error ?? staff.error} /></Page>;
+  if (!data || !staff.data)
+    return (
+      <Page title="Tugas">
+        <div className="card">
+          <Loading error={error ?? staff.error} />
+        </div>
+      </Page>
+    );
   const people = staff.data.employees;
   const units = [...new Set(people.map((p) => p.unit))].sort();
   const inUnit = new Set(people.filter((p) => !unit || p.unit === unit).map((p) => p.id));
+  const activeTasks = data.tasks.filter((t) => inUnit.has(t.owner_id));
   const loads = people
     .filter((p) => inUnit.has(p.id))
     .map((p) => ({ ...p, load: data.loads[p.id] ?? { hours: 0, avg_complexity: 0, tasks: 0 } }))
     .sort((a, b) => b.load.hours / b.weekly_capacity - a.load.hours / a.weekly_capacity);
   const open = data.transfers.filter((t) => t.status === "menunggu_staf");
+  const history = data.transfers.filter((t) => t.status !== "menunggu_staf").slice(0, 10);
+
   return (
     <Page
       title="Tugas"
@@ -35,61 +45,73 @@ export function Tasks({ today }: { today: string }) {
         </Button>
       }
     >
-      <div className="filters">
-        <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          <option value="">Semua unit</option>
-          {units.map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </Select>
-      </div>
-      {open.length > 0 && (
-        <section>
-          <div className="section-head">
-            <h2>Menunggu jawaban staf</h2>
+      <section className="card card-tight stack" aria-label="Saringan unit dan tawaran aktif">
+        <div className="row">
+          <div className="filters">
+            <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+              <option value="">Semua unit</option>
+              {units.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </Select>
           </div>
-          <ul className="list">
+          <small>{open.length > 0 ? `${open.length} tawaran menunggu jawaban staf` : "Tidak ada tawaran menunggu jawaban"}</small>
+        </div>
+
+        {open.length > 0 && (
+          <div className="stack">
             {open.map((t) => (
-              <li key={t.id}>
-                <div className="row">
-                  <span>
-                    {data.tasks.find((x) => x.id === t.task_id)?.title} ditawarkan ke <strong>{name(t.to_id)}</strong>
-                  </span>
+              <div key={t.id} className="decision-inset">
+                <div>
+                  <small className="wait-text" style={{ fontWeight: 600 }}>
+                    Menunggu jawaban staf
+                  </small>
+                  <p>
+                    <strong>{data.tasks.find((x) => x.id === t.task_id)?.title}</strong> ditawarkan ke <strong>{name(t.to_id)}</strong>
+                  </p>
                   <small>Batas jawaban {fmtMoment(t.expires_at)}</small>
                 </div>
-              </li>
+                <span className="pill plain">Menunggu</span>
+              </div>
             ))}
-          </ul>
-        </section>
-      )}
-      <section aria-labelledby="aktif">
-        <div className="section-head">
-          <h2 id="aktif">Tugas aktif</h2>
+          </div>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="aktif">
+        <div className="card-head">
+          <div className="card-head-title">
+            <h2 id="aktif">Tugas aktif</h2>
+          </div>
+          <small>{activeTasks.length} tugas berjalan</small>
         </div>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Tugas</th>
-                <th>Pemilik</th>
-                <th className="num">Jam</th>
-                <th className="num">Kerumitan</th>
-                <th>Tenggat</th>
-                <th>
-                  <span className="hidden">Tindakan</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.tasks
-                .filter((t) => inUnit.has(t.owner_id))
-                .map((t) => (
+        {activeTasks.length === 0 ? (
+          <p className="empty">Tidak ada tugas aktif pada unit ini.</p>
+        ) : (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tugas</th>
+                  <th>Pemilik</th>
+                  <th className="num">Jam</th>
+                  <th className="num">Kerumitan</th>
+                  <th>Tenggat</th>
+                  <th>
+                    <span className="hidden">Tindakan</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeTasks.map((t) => (
                   <tr key={t.id}>
-                    <td>{t.title}</td>
-                    <td>{name(t.owner_id)}</td>
-                    <td className="num">{num(t.hours)}</td>
+                    <td>
+                      <strong>{t.title}</strong>
+                    </td>
+                    <td className="muted">{name(t.owner_id)}</td>
+                    <td className="num">{num(t.hours)} jam</td>
                     <td className="num">{t.complexity} / 5</td>
-                    <td className={new Date(t.due) < new Date() ? "bad-text" : ""}>{fmtMoment(t.due)}</td>
+                    <td className={new Date(t.due) < new Date() ? "bad-text" : "muted"}>{fmtMoment(t.due)}</td>
                     <td>
                       <Button kind="quiet" aria-label={`Alihkan ${t.title}`} onClick={() => setMove(t)}>
                         Alihkan
@@ -97,13 +119,18 @@ export function Tasks({ today }: { today: string }) {
                     </td>
                   </tr>
                 ))}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
-      <section aria-labelledby="beban">
-        <div className="section-head">
-          <h2 id="beban">Beban per pegawai</h2>
+
+      <section className="card" aria-labelledby="beban">
+        <div className="card-head">
+          <div className="card-head-title">
+            <h2 id="beban">Beban per pegawai</h2>
+          </div>
+          <small>{loads.length} pegawai</small>
         </div>
         <div className="scroll">
           <table>
@@ -118,42 +145,50 @@ export function Tasks({ today }: { today: string }) {
               </tr>
             </thead>
             <tbody>
-              {loads.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>{p.unit}</td>
-                  <td className="num">{p.load.tasks}</td>
-                  <td className="num">
-                    {num(p.load.hours)} / {num(p.weekly_capacity)}
-                  </td>
-                  <td className="num">{num((p.load.hours / p.weekly_capacity) * 100, 0)}%</td>
-                  <td className="num">{p.load.tasks ? num(p.load.avg_complexity) : ""}</td>
-                </tr>
-              ))}
+              {loads.map((p) => {
+                const pct = (p.load.hours / p.weekly_capacity) * 100;
+                const heavy = pct >= 90;
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.name}</strong>
+                    </td>
+                    <td className="muted">{p.unit}</td>
+                    <td className="num">{p.load.tasks}</td>
+                    <td className={heavy ? "num bad-text" : "num"}>
+                      {num(p.load.hours)} / {num(p.weekly_capacity)}
+                    </td>
+                    <td className={heavy ? "num bad-text" : "num"}>{heavy ? <strong>{num(pct, 0)}%</strong> : `${num(pct, 0)}%`}</td>
+                    <td className="num">{p.load.tasks ? `${num(p.load.avg_complexity)} / 5` : "-"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </section>
-      {data.transfers.length > open.length && (
-        <section aria-labelledby="alih">
-          <div className="section-head">
-            <h2 id="alih">Riwayat pengalihan</h2>
+
+      {history.length > 0 && (
+        <section className="card" aria-labelledby="alih">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="alih">Riwayat pengalihan</h2>
+            </div>
           </div>
           <ul className="list">
-            {data.transfers
-              .filter((t) => t.status !== "menunggu_staf")
-              .slice(0, 10)
-              .map((t) => (
-                <li key={t.id}>
-                  <div className="row">
-                    <span>
-                      {name(t.from_id)} ke {name(t.to_id)}
-                      {t.decline_reason && `: ${t.decline_reason}`}
-                    </span>
-                    <Status value={t.status} />
+            {history.map((t) => (
+              <li key={t.id}>
+                <div className="row">
+                  <div>
+                    <p>
+                      {name(t.from_id)} ke <strong>{name(t.to_id)}</strong>
+                    </p>
+                    {t.decline_reason && <small>{t.decline_reason}</small>}
                   </div>
-                </li>
-              ))}
+                  <Status value={t.status} />
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       )}

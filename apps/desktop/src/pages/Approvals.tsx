@@ -9,36 +9,55 @@ export function Approvals() {
   const { data, error } = useData<{ waiting: Approval[]; recent: Approval[] }>("approval.list");
   const leaves = useData<{ leave: Leave; impact: Impact | null }[]>("leave.list");
   const name = useName();
-  if (!data || !leaves.data) return <Page title="Persetujuan"><Loading error={error ?? leaves.error} /></Page>;
+  if (!data || !leaves.data)
+    return (
+      <Page title="Persetujuan">
+        <div className="card">
+          <Loading error={error ?? leaves.error} />
+        </div>
+      </Page>
+    );
   const waiting = leaves.data.filter((l) => l.leave.status === "menunggu");
   const past = data.recent.filter((a) => a.status !== "menunggu");
+  const pendingTotal = waiting.length + data.waiting.length;
+
   return (
-    <Page title="Persetujuan">
-      {waiting.length + data.waiting.length === 0 && <p className="empty">Tidak ada yang menunggu keputusanmu.</p>}
+    <Page title="Persetujuan" subtitle={pendingTotal > 0 ? `${pendingTotal} item menunggu keputusanmu` : "Semua keputusan sudah ditangani"}>
+      {pendingTotal === 0 && (
+        <div className="card">
+          <p className="empty">Tidak ada yang menunggu keputusanmu.</p>
+        </div>
+      )}
+
       {waiting.length > 0 && (
-        <section aria-labelledby="izin">
-          <div className="section-head">
-            <h2 id="izin">Pengajuan izin</h2>
-          </div>
+        <section className="card-stack" aria-labelledby="izin">
+          <h2 id="izin" className="hidden">
+            Pengajuan izin
+          </h2>
           {waiting.map((l) => (
             <LeaveCard key={l.leave.id} leave={l.leave} impact={l.impact} />
           ))}
         </section>
       )}
+
       {data.waiting.length > 0 && (
-        <section aria-labelledby="usulan">
-          <div className="section-head">
-            <h2 id="usulan">Usulan perubahan</h2>
-          </div>
+        <section className="card-stack" aria-labelledby="usulan">
+          <h2 id="usulan" className="hidden">
+            Usulan perubahan
+          </h2>
           {data.waiting.map((a) => (
             <ApprovalCard key={a.id} a={a} />
           ))}
         </section>
       )}
+
       {past.length > 0 && (
-        <section aria-labelledby="riwayat">
-          <div className="section-head">
-            <h2 id="riwayat">Sudah diputuskan</h2>
+        <section className="card" aria-labelledby="riwayat">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="riwayat">Sudah diputuskan</h2>
+            </div>
+            <small>{past.length} keputusan terakhir</small>
           </div>
           <div className="scroll">
             <table>
@@ -59,9 +78,14 @@ export function Approvals() {
                     </td>
                     <td>
                       {a.decided_by ? name(a.decided_by) : "Sistem"}
-                      {a.decided_at && <small> {fmtMoment(a.decided_at)}</small>}
+                      {a.decided_at && (
+                        <>
+                          <br />
+                          <small>{fmtMoment(a.decided_at)}</small>
+                        </>
+                      )}
                     </td>
-                    <td>{a.decision_note}</td>
+                    <td className="muted">{a.decision_note}</td>
                   </tr>
                 ))}
               </tbody>
@@ -83,18 +107,21 @@ function LeaveCard({ leave, impact }: { leave: Leave; impact: Impact | null }) {
     run(() => call("leave.decide", { id: leave.id, approve, note }), approve ? "Izin disetujui. Agen memeriksa tugas yang terganggu." : "Izin ditolak.");
   return (
     <article className="decision">
-      <div className="row">
+      <div className="decision-meta">
+        <span className="pill plain">Menunggu keputusan</span>
+        <small>
+          {fmtDay(leave.start)}
+          {leave.end !== leave.start && ` sampai ${fmtDay(leave.end)}`}
+        </small>
+      </div>
+      <div>
         <h3>
           {name(leave.employee_id)} mengajukan {leave.kind}
         </h3>
-        <span>
-          {fmtDay(leave.start)}
-          {leave.end !== leave.start && ` sampai ${fmtDay(leave.end)}`}
-        </span>
+        <p className="muted">Alasan: {leave.reason}</p>
       </div>
-      <p>Alasan: {leave.reason}</p>
       {impact && (
-        <div>
+        <div className="inset-white stack">
           <p>
             <strong>Dampaknya.</strong>{" "}
             {impact.tasks.length === 0 ? "Tidak ada tugas yang jatuh tempo selama izin." : `${impact.tasks.length} tugas jatuh tempo selama izin.`}{" "}
@@ -103,7 +130,7 @@ function LeaveCard({ leave, impact }: { leave: Leave; impact: Impact | null }) {
           {impact.tasks.length > 0 && (
             <ul>
               {impact.tasks.map((t) => (
-                <li key={t.id}>
+                <li key={t.id} className="muted">
                   {t.title}, {num(t.hours)} jam, tenggat {fmtMoment(t.due)}. {t.best ? `Calon penerima: ${name(t.best.employee_id)}.` : "Belum ada calon penerima."}
                 </li>
               ))}
@@ -148,34 +175,39 @@ function ApprovalCard({ a }: { a: Approval }) {
   const isMail = a.tool === "send_email";
   const isTask = a.tool === "assign_task";
   return (
-    <article className="decision">
-      <div className="row">
-        <h3>{a.title}</h3>
-        <small>
-          {a.proposed_by === "agen" ? "Usulan agen" : `Diajukan ${name(a.proposed_by)}`}, berlaku sampai {fmtMoment(a.expires_at)}
-        </small>
+    <article className="decision-card-white">
+      <div className="decision-meta">
+        <span className={a.proposed_by === "agen" ? "pill agent" : "pill wait"}>
+          {a.proposed_by === "agen" ? "Usulan agen" : `Diajukan ${name(a.proposed_by)}`}
+        </span>
+        <small>Berlaku sampai {fmtMoment(a.expires_at)}</small>
       </div>
-      <p>{a.reason}</p>
-      {!isMail && after.length > 0 && (
-        <dl className="change">
-          {after.map(([k, v]) => (
-            <div key={k}>
-              <dt className="muted">{k[0].toUpperCase() + k.slice(1)}</dt>
-              <dd>
-                {name(before.find(([x]) => x === k)?.[1] ?? "kosong")} menjadi <strong>{name(v)}</strong>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {isTask && (
-        <>
-          <p>
-            <strong>Catatan serah terima.</strong> {a.args.handover}
-          </p>
-          <Candidates list={a.evidence} chosen={a.args.to} />
-        </>
-      )}
+      <div>
+        <h3>{a.title}</h3>
+        <p className="muted">{a.reason}</p>
+      </div>
+      {(!isMail && after.length > 0) || isTask ? (
+        <div className="inset stack">
+          {!isMail && after.length > 0 && (
+            <dl className="change">
+              {after.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k[0].toUpperCase() + k.slice(1)}</dt>
+                  <dd>
+                    {name(before.find(([x]) => x === k)?.[1] ?? "kosong")} menjadi <strong>{name(v)}</strong>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {isTask && (
+            <p>
+              <strong>Catatan serah terima.</strong> {a.args.handover}
+            </p>
+          )}
+        </div>
+      ) : null}
+      {isTask && <Candidates list={a.evidence} chosen={a.args.to} />}
       {isMail && (
         <div className="mail">
           <p>
@@ -219,7 +251,7 @@ export function Candidates({ list, chosen }: { list: Ranked[]; chosen?: string }
   return (
     <details>
       <summary>Bandingkan {list.length} kandidat</summary>
-      <div className="scroll">
+      <div className="scroll" style={{ marginTop: 10 }}>
         <table>
           <thead>
             <tr>
@@ -241,7 +273,11 @@ export function Candidates({ list, chosen }: { list: Ranked[]; chosen?: string }
                 <td className="num">{num(c.avg_complexity)}</td>
                 <td className="num">{num(c.fit * 100, 0)}%</td>
                 <td className="num">{c.score === null ? "" : score(c.score)}</td>
-                <td>{c.rejection ? REJECTION[c.rejection] : c.employee_id === chosen ? "Diusulkan" : "Memenuhi syarat"}</td>
+                <td>
+                  <span className={`pill ${c.rejection ? "bad" : c.employee_id === chosen ? "agent" : "plain"}`}>
+                    {c.rejection ? REJECTION[c.rejection] : c.employee_id === chosen ? "Diusulkan" : "Memenuhi syarat"}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>

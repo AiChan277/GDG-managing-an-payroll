@@ -25,14 +25,26 @@ interface Data {
 
 export function Settings() {
   const { data, error } = useData<Data>("settings.get");
-  if (!data) return <Page title="Pengaturan"><Loading error={error} /></Page>;
+  if (!data)
+    return (
+      <Page title="Pengaturan">
+        <div className="card">
+          <Loading error={error} />
+        </div>
+      </Page>
+    );
+  const bottom = (
+    <>
+      <CompanyDb demo={data.mode === "demo"} saved={data.company_db} />
+      <Mode mode={data.mode} folder={data.folder} />
+    </>
+  );
   return (
     <Page title="Pengaturan">
       <ModelForm data={data} />
       <WeightForm data={data} />
       <SmtpForm data={data} />
-      <CompanyDb demo={data.mode === "demo"} saved={data.company_db} />
-      <Mode mode={data.mode} folder={data.folder} />
+      {data.mode === "demo" ? <div className="split-even">{bottom}</div> : bottom}
     </Page>
   );
 }
@@ -62,9 +74,12 @@ function ModelForm({ data }: { data: Data }) {
     if (await run(() => call("settings.model", { config: m, key: key || null }), "Model disimpan.")) setKey("");
   };
   return (
-    <section aria-labelledby="model">
-      <div className="section-head">
-        <h2 id="model">Model AI</h2>
+    <section className="card" aria-labelledby="model">
+      <div className="card-head">
+        <div className="card-head-title">
+          <h2 id="model">Model AI</h2>
+          <small>Pilih penyedia model yang menjalankan asisten HRIS Agen</small>
+        </div>
       </div>
       <form
         className="stack"
@@ -106,7 +121,7 @@ function ModelForm({ data }: { data: Data }) {
             <Field label="Kunci API" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={data.model_has_key ? "Sudah tersimpan" : ""} hint="Disimpan di penyimpanan rahasia sistem operasi." required={!data.model_has_key && m.kind === "claude"} />
           )}
         </div>
-        <p className="muted">
+        <p className="inset muted">
           {m.kind === "off" && "Agen memakai rencana tetap dan templat. Presensi, payroll, dan persetujuan tetap berjalan penuh."}
           {m.kind === "ollama" && "Data tidak keluar dari komputer ini. Kemampuan memilih alat bergantung pada modelnya."}
           {m.kind === "claude" && "Data dikirim ke Anthropic dengan nama pegawai diganti kode. Claude Opus 5.6 menyimpan data selama 30 hari di sisi penyedia."}
@@ -154,9 +169,13 @@ function WeightForm({ data }: { data: Data }) {
   const total = w.slack + w.simplicity + w.fit;
   const set = (k: keyof typeof w) => (e: { target: { value: string } }) => setW({ ...w, [k]: Number(e.target.value) });
   return (
-    <section aria-labelledby="bobot">
-      <div className="section-head">
-        <h2 id="bobot">Bobot penerima tugas</h2>
+    <section className="card" aria-labelledby="bobot">
+      <div className="card-head">
+        <div className="card-head-title">
+          <h2 id="bobot">Bobot penerima tugas</h2>
+          <small>Atur prioritas perhitungan agen saat mengusulkan kandidat pengalihan tugas</small>
+        </div>
+        <span className={total === 100 ? "pill plain" : "pill bad"}>Jumlah {num(total)}% dari 100%</span>
       </div>
       <form
         className="stack"
@@ -171,10 +190,9 @@ function WeightForm({ data }: { data: Data }) {
           <Field label="Kecocokan (%)" type="number" min={0} max={100} value={w.fit} onChange={set("fit")} />
         </div>
         <div className="actions">
-          <Button type="submit" disabled={busy || total !== 100}>
+          <Button type="submit" kind="primary" disabled={busy || total !== 100}>
             Simpan bobot
           </Button>
-          <span className={total === 100 ? "muted" : "bad-text"}>Jumlah {num(total)}% dari 100%</span>
         </div>
       </form>
     </section>
@@ -186,12 +204,16 @@ function SmtpForm({ data }: { data: Data }) {
   const [s, setS] = useState<Smtp>(data.smtp ?? { host: "", port: 587, username: "", from: "" });
   const [password, setPassword] = useState("");
   return (
-    <section aria-labelledby="email">
-      <div className="section-head">
-        <h2 id="email">Email perusahaan</h2>
+    <section className="card" aria-labelledby="email">
+      <div className="card-head">
+        <div className="card-head-title">
+          <h2 id="email">Email perusahaan</h2>
+          <small>Pengiriman notifikasi shift, slip gaji, dan tawaran tugas</small>
+        </div>
+        {data.mode === "demo" && <span className="pill agent">Mode demo</span>}
       </div>
       {data.mode === "demo" ? (
-        <p className="empty">Di mode demo, email yang disetujui disimpan sebagai berkas dan tidak pernah dikirim.</p>
+        <p className="inset muted">Di mode demo, email yang disetujui disimpan sebagai berkas dan tidak pernah dikirim.</p>
       ) : (
         <form
           className="stack"
@@ -221,15 +243,21 @@ function SmtpForm({ data }: { data: Data }) {
 function Mode({ mode, folder }: { mode: string; folder: string }) {
   const { busy, run } = useAction();
   return (
-    <section aria-labelledby="mode">
-      <div className="section-head">
-        <h2 id="mode">Data aplikasi</h2>
+    <section className="card stack" aria-labelledby="mode">
+      <div className="card-head" style={{ marginBottom: 0 }}>
+        <div className="card-head-title">
+          <h2 id="mode">Data aplikasi</h2>
+          <small>Lokasi folder penyimpanan lokal</small>
+        </div>
+        {mode === "demo" && <span className="pill agent">Mode demo</span>}
       </div>
-      <p>
-        Tersimpan di <code>{folder}</code>
-      </p>
-      {mode === "company" && (
-        <div className="actions" style={{ marginTop: 12 }}>
+      <div className="inset">
+        <code>{folder}</code>
+      </div>
+      {mode === "demo" ? (
+        <small>Data mode demo terpisah dari data perusahaan dan aman untuk dicoba.</small>
+      ) : (
+        <div className="actions">
           <Button disabled={busy} onClick={() => void run(() => call("setup.demo"))}>
             Buka mode demo
           </Button>

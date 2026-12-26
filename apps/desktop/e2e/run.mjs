@@ -176,6 +176,25 @@ try {
       await nav(name);
       await heading(name);
       await main.getByText(text).first().waitFor();
+      if (name === "Pegawai") {
+        for (const unit of ["Gudang", "Kantor", "Kasir", "Toko"]) {
+          await main.getByRole("heading", { level: 2, name: unit }).waitFor();
+        }
+        await main.getByRole("button", { name: /^Kantor\b/ }).click();
+        await main.getByRole("heading", { level: 2, name: "Kantor" }).waitFor();
+        expect((await main.getByRole("heading", { level: 2, name: "Gudang" }).count()) === 0, "saringan unit tidak menyembunyikan unit lain");
+        await main.locator(".unit-lead").getByText("Hendra Gunawan").waitFor();
+        await shot(main, "20-pegawai-kantor");
+        await main.getByRole("button", { name: "Atur pemimpin" }).click();
+        await main.getByRole("dialog").getByRole("heading", { name: "Pemimpin tim Kantor" }).waitFor();
+        await main.getByRole("dialog").getByLabel("Pemimpin tim", { exact: true }).selectOption("P-001");
+        await main.getByRole("dialog").getByRole("button", { name: "Simpan pemimpin" }).click();
+        await main.getByText("Pemimpin tim Kantor diperbarui.").waitFor();
+        await main.locator(".unit-lead").getByText("Sari Wulandari").waitFor();
+        await main.locator("tbody tr.lead-row").getByText("Sari Wulandari").waitFor();
+        await main.getByRole("button", { name: /^Semua tim\b/ }).click();
+        await main.getByRole("heading", { level: 2, name: "Gudang" }).waitFor();
+      }
       await shot(main, `20-${name.toLowerCase().replace(" ", "-")}`);
     }
   });

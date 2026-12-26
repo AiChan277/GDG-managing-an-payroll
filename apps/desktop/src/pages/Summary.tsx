@@ -51,35 +51,53 @@ export function Summary({ demo, go }: { demo: boolean; go: (p: PageId) => void }
       ]}
     />
   );
-  if (!data) return <Page title="Ringkasan" tools={pick}><Loading error={error} /></Page>;
+  if (!data)
+    return (
+      <Page title="Ringkasan" tools={pick}>
+        <div className="card">
+          <Loading error={error} />
+        </div>
+      </Page>
+    );
   const attention = data.entries.filter((e) => e.status !== "hadir");
   const range = data.from === data.to ? fmtDay(data.to) : `${fmtDay(data.from)} sampai ${fmtDay(data.to)}`;
   const before = data.previous_from === data.previous_to ? fmtDay(data.previous_to) : `${fmtDay(data.previous_from)} sampai ${fmtDay(data.previous_to)}`;
+  const totalScheduled = data.entries.length;
+
   return (
     <Page title="Ringkasan" tools={pick}>
       {demo && (
-        <div className="demo-bar">
-          <p>Coba alur utamanya: buat Rani izin mendadak, setujui, lalu jawab tugasnya sebagai Bima.</p>
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await call("demo.simulate_leave");
-                go("persetujuan");
-              }, "Rani mengajukan izin sakit untuk hari ini dan besok.")
-            }
-          >
-            Simulasikan izin mendadak
-          </Button>
-          <Button onClick={() => void run(() => showWindow("staff", "bima"))}>Buka jendela Bima</Button>
+        <div className="card card-tight demo-bar">
+          <div className="demo-bar-text">
+            <span className="pill agent">Mode demo</span>
+            <p>Coba alur utamanya: buat Rani izin mendadak, setujui, lalu jawab tugasnya sebagai Bima.</p>
+          </div>
+          <div className="actions">
+            <Button
+              kind="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await call("demo.simulate_leave");
+                  go("persetujuan");
+                }, "Rani mengajukan izin sakit untuk hari ini dan besok.")
+              }
+            >
+              Simulasikan izin mendadak
+            </Button>
+            <Button onClick={() => void run(() => showWindow("staff", "bima"))}>Buka jendela Bima</Button>
+          </div>
         </div>
       )}
-      <section aria-labelledby="performa">
-        <div className="section-head">
-          <h2 id="performa">Performa perusahaan</h2>
-          <small>
-            {range}, dibandingkan dengan {before}
-          </small>
+
+      <section className="card" aria-labelledby="performa">
+        <div className="card-head">
+          <div className="card-head-title">
+            <h2 id="performa">Performa perusahaan</h2>
+            <small>
+              {range}, dibandingkan dengan {before}
+            </small>
+          </div>
         </div>
         <dl className="figures">
           {data.metrics.map((m) => {
@@ -96,57 +114,69 @@ export function Summary({ demo, go }: { demo: boolean; go: (p: PageId) => void }
           })}
         </dl>
       </section>
-      <div className="split" style={{ marginTop: 36 }}>
-        <section aria-labelledby="hadir">
-          <div className="section-head">
-            <h2 id="hadir">Presensi hari ini</h2>
-            <small>Diperbarui {fmtTime(data.updated)}</small>
-          </div>
-          <dl className="tally">
-            {(["hadir", "terlambat", "izin", "belum_hadir"] as const).map((k) => (
-              <div key={k}>
-                <dt>{{ hadir: "Hadir tepat waktu", terlambat: "Terlambat", izin: "Izin atau cuti", belum_hadir: "Belum hadir" }[k]}</dt>
-                <dd>{data.attendance[k]}</dd>
-              </div>
-            ))}
-          </dl>
-          {attention.length > 0 && (
-            <div className="scroll" style={{ marginTop: 16 }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Perlu dilihat</th>
-                    <th>Shift</th>
-                    <th>Status</th>
-                    <th className="num">Masuk</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {attention.map((e) => (
-                    <tr key={e.employee_id}>
-                      <td>{e.name}</td>
-                      <td>
-                        {place(e.unit, e.shift)}
-                      </td>
-                      <td>
-                        <Status value={e.status} />
-                      </td>
-                      <td className="num">{fmtTime(e.clock_in)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+
+      <div className="split">
+        <section className="card" aria-labelledby="hadir">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="hadir">Presensi hari ini</h2>
+              <small>
+                Diperbarui {fmtTime(data.updated)}
+                {totalScheduled > 0 ? ` · Total ${totalScheduled} pegawai terjadwal` : ""}
+              </small>
             </div>
-          )}
-          <div className="actions" style={{ marginTop: 12 }}>
             <Button kind="quiet" onClick={() => go("presensi")}>
               Buka log presensi
             </Button>
           </div>
+          <dl className="inset tally-grid">
+            {(["hadir", "terlambat", "izin", "belum_hadir"] as const).map((k) => (
+              <div key={k}>
+                <dt>{{ hadir: "Hadir tepat waktu", terlambat: "Terlambat", izin: "Izin atau cuti", belum_hadir: "Belum hadir" }[k]}</dt>
+                <dd className={k === "terlambat" && data.attendance[k] > 0 ? "bad-text" : k === "belum_hadir" && data.attendance[k] > 0 ? "wait-text" : undefined}>
+                  {data.attendance[k]}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {attention.length > 0 && (
+            <div className="stack">
+              <h3>Perlu dilihat</h3>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Pegawai</th>
+                      <th>Unit dan shift</th>
+                      <th>Status</th>
+                      <th className="num">Masuk</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attention.map((e) => (
+                      <tr key={e.employee_id}>
+                        <td>{e.name}</td>
+                        <td className="muted">{place(e.unit, e.shift)}</td>
+                        <td>
+                          <Status value={e.status} />
+                        </td>
+                        <td className="num">{fmtTime(e.clock_in) || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
-        <section aria-labelledby="saran">
-          <div className="section-head">
-            <h2 id="saran">Rekomendasi agen hari ini</h2>
+
+        <section className="card" aria-labelledby="saran">
+          <div className="card-head">
+            <div className="card-head-title">
+              <h2 id="saran">Rekomendasi agen hari ini</h2>
+              <small>Temuan otomatis dari data presensi dan payroll</small>
+            </div>
+            <span className="pill agent">Agen HR</span>
           </div>
           {data.advice.length === 0 ? (
             <p className="empty">Tidak ada yang perlu ditindaklanjuti hari ini.</p>
@@ -155,10 +185,10 @@ export function Summary({ demo, go }: { demo: boolean; go: (p: PageId) => void }
               {data.advice.map((a) => (
                 <li key={a.title}>
                   <h3>{a.title}</h3>
-                  <p>{a.reason}</p>
+                  <p className="muted">{a.reason}</p>
                   <div className="row">
                     <small>Sumber: {a.source.toLowerCase()}</small>
-                    <Button kind="quiet" onClick={() => go(a.page)}>
+                    <Button kind="agent" onClick={() => go(a.page)}>
                       {a.action}
                     </Button>
                   </div>

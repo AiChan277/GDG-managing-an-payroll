@@ -48,8 +48,16 @@ export function Admin({ state, onLeave }: { state: AppState; onLeave: () => void
     <div className="shell">
       <aside className="side">
         <div className="who">
-          <p>{state.session!.name}</p>
-          <small>{state.mode === "demo" ? "Admin HR, mode demo" : "Admin HR"}</small>
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              H
+            </span>
+            <span className="brand-name">HRIS Agen</span>
+          </div>
+          <div className="who-meta">
+            <p>{state.session!.name}</p>
+            <small>{state.mode === "demo" ? "Admin HR, mode demo" : "Admin HR"}</small>
+          </div>
         </div>
         <nav aria-label="Halaman">
           {PAGES.map(([id, text]) => (
@@ -65,10 +73,13 @@ export function Admin({ state, onLeave }: { state: AppState; onLeave: () => void
           ))}
         </nav>
         <div className="foot">
-          <Button onClick={() => void run(() => showWindow("float"))}>Tanya agen</Button>
+          <Button kind="agent" onClick={() => void run(() => showWindow("float"))}>
+            Tanya agen
+          </Button>
           <small>Ctrl + Shift + Spasi</small>
           <Button
             kind="quiet"
+            className="logout"
             onClick={() =>
               void run(async () => {
                 await call("auth.logout");
